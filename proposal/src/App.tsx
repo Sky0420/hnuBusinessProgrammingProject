@@ -478,7 +478,7 @@ function App() {
             <div className="section-heading centered reveal">
               <span className="section-kicker">SIMPLE PRICING</span>
               <h2>필요한 만큼 시작하고,<br /><span className="text-gradient">나에게 맞게 확장하세요.</span></h2>
-              <p>무료로 시작해 보고, 더 깊은 학습 관리가 필요할 때 업그레이드해요.</p>
+              <p>무료로 시작해 보고, 나에게 맞는 학습 플랜을 선택해요.</p>
             </div>
             <div className="pricing-grid">
               <article className="price-card reveal">
@@ -494,12 +494,11 @@ function App() {
                   <li><Check size={16} />기본 학습 통계</li>
                 </ul>
               </article>
-              <article className="price-card price-card-featured reveal">
-                <div className="popular-badge"><Sparkles size={13} /> 더 깊이 학습하고 싶다면</div>
+              <article className="price-card reveal">
                 <div className="plan-title"><span className="plan-icon student-plan-icon"><GraduationCap size={20} /></span><div><h3>Student</h3><p>꾸준한 복습을 위한 플랜</p></div></div>
-                <div className="price-amount"><strong>4,900<span>원</span></strong><span>/ 월</span></div>
+                <div className="price-amount"><strong>9,900<span>원</span></strong><span>/ 월</span></div>
                 <p className="price-intro">자료와 복습을 확장해 나만의 공부 흐름을 만드세요.</p>
-                <button className="button button-primary plan-primary" onClick={openNotice}>Student 플랜 알아보기 <ArrowRight size={16} /></button>
+                <button className="button button-outline" onClick={openNotice}>Student 플랜 알아보기 <ArrowRight size={16} /></button>
                 <div className="plan-divider" />
                 <ul className="plan-features">
                   <li><Check size={16} />월 300문제 생성</li>
@@ -507,6 +506,21 @@ function App() {
                   <li><Check size={16} />맞춤형 복습 관리</li>
                   <li><Check size={16} />상세 학습 통계</li>
                   <li><Check size={16} />취약 개념 분석</li>
+                </ul>
+              </article>
+              <article className="price-card price-card-featured reveal">
+                <div className="popular-badge"><Sparkles size={13} /> 모든 기능 무제한</div>
+                <div className="plan-title"><span className="plan-icon premium-plan-icon"><Zap size={19} /></span><div><h3>Premium</h3><p>제한 없이 깊이 있게 학습</p></div></div>
+                <div className="price-amount"><strong>19,900<span>원</span></strong><span>/ 월</span></div>
+                <p className="price-intro">문제 생성부터 학습 관리까지 모든 기능을 무제한으로.</p>
+                <button className="button button-primary plan-primary" onClick={openNotice}>Premium 플랜 알아보기 <ArrowRight size={16} /></button>
+                <div className="plan-divider" />
+                <ul className="plan-features">
+                  <li><Check size={16} />문제 생성 무제한</li>
+                  <li><Check size={16} />학습자료 등록 무제한</li>
+                  <li><Check size={16} />맞춤형 복습 무제한</li>
+                  <li><Check size={16} />오답노트·통계 무제한</li>
+                  <li><Check size={16} />취약 개념 분석 포함</li>
                 </ul>
               </article>
             </div>

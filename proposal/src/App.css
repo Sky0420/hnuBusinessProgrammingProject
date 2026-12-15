@@ -298,7 +298,7 @@ button:focus-visible, a:focus-visible { outline: 3px solid #9db0ff; outline-offs
 .tech-disclaimer { margin: 13px 0 0; color: #a2aab8; font-size: 8px; text-align: center; }
 
 .pricing-section { background: linear-gradient(180deg, #f9faff, #fff); }
-.pricing-grid { display: grid; max-width: 760px; grid-template-columns: 1fr 1fr; gap: 17px; margin: 0 auto; }
+.pricing-grid { display: grid; max-width: 970px; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 14px; margin: 0 auto; }
 .price-card { position: relative; min-height: 399px; padding: 23px 22px; border: 1px solid #e9edf5; border-radius: 14px; background: #fff; box-shadow: 0 7px 20px rgba(42, 59, 115, .035); transition: transform .25s ease, box-shadow .25s ease; }
 .price-card:hover { transform: translateY(-4px); box-shadow: 0 14px 31px rgba(42, 59, 115, .09); }
 .price-card-featured { border: 1.5px solid #8a87ef; box-shadow: 0 9px 26px rgba(102, 100, 220, .1); }
@@ -307,6 +307,7 @@ button:focus-visible, a:focus-visible { outline: 3px solid #9db0ff; outline-offs
 .plan-icon { display: grid; width: 39px; height: 39px; place-items: center; border-radius: 11px; }
 .free-plan-icon { color: #5f70db; background: #f0f2ff; }
 .student-plan-icon { color: #7764da; background: #f1efff; }
+.premium-plan-icon { color: #fff; background: linear-gradient(140deg, #7770e9, #a16ce5); }
 .plan-title h3 { margin: 0 0 3px; color: #313d59; font-size: 14px; font-weight: 700; }
 .plan-title p { margin: 0; color: #8b95a8; font-size: 8px; }
 .price-amount { display: flex; align-items: baseline; gap: 8px; margin-top: 23px; }
