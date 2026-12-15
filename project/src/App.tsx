@@ -11,9 +11,8 @@ import { StatisticsPage } from './pages/StatisticsPage'
 import { useStudyMaterials } from './hooks/useStudyMaterials'
 import type { PageActions, PageId } from './types/navigation'
 
-const pages: Record<Exclude<PageId, 'materials'>, ComponentType<PageActions>> = {
+const pages: Record<Exclude<PageId, 'materials' | 'generation'>, ComponentType<PageActions>> = {
   dashboard: DashboardPage,
-  generation: GenerationPage,
   practice: PracticePage,
   mistakes: MistakesPage,
   review: ReviewPage,
@@ -24,7 +23,8 @@ function App() {
   const [activePage, setActivePage] = useState<PageId>('dashboard')
   const [notice, setNotice] = useState('')
   const studyMaterials = useStudyMaterials()
-  const ActivePage = activePage === 'materials' ? null : pages[activePage]
+  const ActivePage =
+    activePage === 'materials' || activePage === 'generation' ? null : pages[activePage]
 
   const pageActions: PageActions = {
     onNavigate: (page) => {
@@ -54,7 +54,14 @@ function App() {
             </Button>
           </div>
         )}
-        {ActivePage ? (
+        {activePage === 'generation' ? (
+          <GenerationPage
+            materials={studyMaterials.materials}
+            materialsError={studyMaterials.loadError}
+            materialsLoading={studyMaterials.isLoading}
+            onNavigate={pageActions.onNavigate}
+          />
+        ) : ActivePage ? (
           <ActivePage {...pageActions} />
         ) : (
           <MaterialsPage {...pageActions} {...studyMaterials} />

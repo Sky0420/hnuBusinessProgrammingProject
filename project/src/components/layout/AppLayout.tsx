@@ -136,7 +136,7 @@ export function AppLayout({ activePage, children, onNavigate }: AppLayoutProps) 
             로그인 없는 로컬 모드
           </div>
           <p className="mt-2 text-xs leading-5 text-ink-muted">
-            PDF와 추출 텍스트는 이 브라우저에 저장됩니다. 학습 기록과 AI 기능은 아직 연결되지 않았습니다.
+            PDF와 생성된 문제는 이 브라우저에 저장됩니다. 문제 풀이와 학습 기록은 아직 구현되지 않았습니다.
           </p>
         </div>
       </aside>
@@ -175,7 +175,7 @@ export function AppLayout({ activePage, children, onNavigate }: AppLayoutProps) 
         <footer className="border-t border-line bg-white">
           <div className="page-container flex flex-col gap-1 py-5 text-xs text-ink-subtle sm:flex-row sm:items-center sm:justify-between">
             <span className="font-semibold text-ink-muted">AI Study Mate</span>
-            <span>PDF 원본과 추출 텍스트는 이 브라우저에 저장됩니다. AI 생성·풀이 기록은 미구현입니다.</span>
+            <span>PDF 원본·추출 텍스트·생성된 문제는 이 브라우저에 저장됩니다. 풀이 기록은 아직 구현되지 않았습니다.</span>
           </div>
         </footer>
       </div>
