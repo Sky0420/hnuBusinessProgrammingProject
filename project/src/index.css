@@ -1,0 +1,61 @@
+@tailwind base;
+@tailwind components;
+@tailwind utilities;
+
+:root {
+  color-scheme: light;
+  font-synthesis: none;
+  text-rendering: optimizeLegibility;
+  -webkit-font-smoothing: antialiased;
+  -moz-osx-font-smoothing: grayscale;
+
+  --color-page: #f8f9fd;
+  --color-surface: #ffffff;
+  --color-line: #e9edf5;
+  --color-ink: #17213d;
+  --color-ink-muted: #78829a;
+  --color-ink-subtle: #9aa3b5;
+  --color-brand-50: #f5f7ff;
+  --color-brand-100: #e9edff;
+  --color-brand-300: #aab8ff;
+  --color-brand-500: #4265f5;
+  --color-brand-600: #3855db;
+  --color-brand-700: #3449c5;
+  --color-accent: #7657ed;
+}
+
+@layer base {
+  html {
+    @apply scroll-smooth;
+  }
+
+  body {
+    @apply min-w-[320px] bg-page font-sans text-ink antialiased;
+    margin: 0;
+  }
+
+  #root {
+    @apply min-h-screen;
+  }
+
+  button,
+  input {
+    font: inherit;
+  }
+
+  ::selection {
+    @apply bg-brand-100 text-brand-700;
+  }
+}
+
+@layer components {
+  .page-container {
+    @apply mx-auto w-full max-w-6xl px-5 sm:px-8;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  html {
+    scroll-behavior: auto;
+  }
+}
