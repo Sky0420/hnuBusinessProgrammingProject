@@ -1,4 +1,4 @@
-import { useState } from 'react'
+import { useState, type ComponentType } from 'react'
 import { AppLayout } from './components/layout/AppLayout'
 import { Button } from './components/ui/Button'
 import { DashboardPage } from './pages/DashboardPage'
@@ -8,11 +8,11 @@ import { MistakesPage } from './pages/MistakesPage'
 import { PracticePage } from './pages/PracticePage'
 import { ReviewPage } from './pages/ReviewPage'
 import { StatisticsPage } from './pages/StatisticsPage'
+import { useStudyMaterials } from './hooks/useStudyMaterials'
 import type { PageActions, PageId } from './types/navigation'
 
-const pages = {
+const pages: Record<Exclude<PageId, 'materials'>, ComponentType<PageActions>> = {
   dashboard: DashboardPage,
-  materials: MaterialsPage,
   generation: GenerationPage,
   practice: PracticePage,
   mistakes: MistakesPage,
@@ -23,7 +23,8 @@ const pages = {
 function App() {
   const [activePage, setActivePage] = useState<PageId>('dashboard')
   const [notice, setNotice] = useState('')
-  const ActivePage = pages[activePage]
+  const studyMaterials = useStudyMaterials()
+  const ActivePage = activePage === 'materials' ? null : pages[activePage]
 
   const pageActions: PageActions = {
     onNavigate: (page) => {
@@ -53,7 +54,11 @@ function App() {
             </Button>
           </div>
         )}
-        <ActivePage {...pageActions} />
+        {ActivePage ? (
+          <ActivePage {...pageActions} />
+        ) : (
+          <MaterialsPage {...pageActions} {...studyMaterials} />
+        )}
       </div>
     </AppLayout>
   )

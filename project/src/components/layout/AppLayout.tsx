@@ -133,10 +133,10 @@ export function AppLayout({ activePage, children, onNavigate }: AppLayoutProps) 
         <div className="m-4 rounded-2xl border border-brand-100 bg-brand-50 p-4">
           <div className="flex items-center gap-2 text-xs font-bold text-brand-700">
             <span className="h-2 w-2 rounded-full bg-brand-500" aria-hidden="true" />
-            로그인 없는 시연 모드
+            로그인 없는 로컬 모드
           </div>
           <p className="mt-2 text-xs leading-5 text-ink-muted">
-            화면과 수치는 예시입니다. 자료·풀이 기록은 저장되지 않습니다.
+            PDF와 추출 텍스트는 이 브라우저에 저장됩니다. 학습 기록과 AI 기능은 아직 연결되지 않았습니다.
           </p>
         </div>
       </aside>
@@ -163,7 +163,7 @@ export function AppLayout({ activePage, children, onNavigate }: AppLayoutProps) 
             </div>
             <span className="inline-flex items-center gap-2 rounded-full border border-brand-100 bg-brand-50 px-3 py-1.5 text-[11px] font-bold text-brand-700 sm:text-xs">
               <span className="h-1.5 w-1.5 rounded-full bg-brand-500" aria-hidden="true" />
-              시연용 예시 데이터
+              PDF 로컬 저장
             </span>
           </div>
         </header>
@@ -175,7 +175,7 @@ export function AppLayout({ activePage, children, onNavigate }: AppLayoutProps) 
         <footer className="border-t border-line bg-white">
           <div className="page-container flex flex-col gap-1 py-5 text-xs text-ink-subtle sm:flex-row sm:items-center sm:justify-between">
             <span className="font-semibold text-ink-muted">AI Study Mate</span>
-            <span>시연 화면이며 학습자료 분석·AI 생성·학습 기록 저장은 아직 제공하지 않습니다.</span>
+            <span>PDF 원본과 추출 텍스트는 이 브라우저에 저장됩니다. AI 생성·풀이 기록은 미구현입니다.</span>
           </div>
         </footer>
       </div>
