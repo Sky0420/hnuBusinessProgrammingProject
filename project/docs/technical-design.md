@@ -1,7 +1,7 @@
 # AI Study Mate 기술 설계 및 구현 현황
 
 > **상태: 현재 구현과 후속 설계를 구분한 기술 현황**
-> 로그인 없는 단일 시연용 MVP의 현재 구현은 PDF 학습자료의 IndexedDB 저장과 PDF.js 텍스트 추출입니다. 그 외 데이터 모델과 외부 API는 설계 또는 미구현 상태입니다.
+> 로그인 없는 MVP에서 PDF 학습자료와 문제 세트·문제는 IndexedDB에 저장합니다. PDF.js 텍스트 추출과 문제 생성 API 코드가 구현되어 있으며, 실제 OpenAI 호출은 기본 비활성화 상태이고 실제 키를 이용한 호출 검증은 완료되지 않았습니다. 풀이 이력·숙련도·복습 일정은 미구현입니다.
 
 ## 1. 현재 구현 상태와 기술 스택
 
@@ -14,30 +14,30 @@
 | Vite | 사용 중. manifest 기준 `^8.4.3`, 현재 설치 `8.4.4` |
 | Tailwind CSS | 사용 중. manifest 기준 `^3.4.19` |
 | PostCSS / Autoprefixer | 프로젝트 개발 의존성으로 설치 |
-| IndexedDB | `ai-study-mate-local` DB와 `study-materials` Object Store를 `src/lib/studyMaterialStore.ts`에서 사용 |
+| IndexedDB | `ai-study-mate-local` DB의 `study-materials`, `question-sets`, `questions` Object Store 사용 |
 | PDF.js (`pdfjs-dist`) | `^6.5.438` 설치 및 사용 중. PDF를 클라이언트에서 페이지별 처리 |
 | Supabase Auth / Storage / DB | 현재 MVP에서 사용하지 않으며 의존성·연동 코드 없음 |
-| OpenAI API | 미연동. 문제 생성 화면의 설정값은 전송되지 않음 |
-| Vercel | 소개 기획의 배포 후보. 현재 배포 설정이나 API 기능은 없음 |
+| OpenAI API | 서버 함수가 Responses API를 호출하도록 구현. 서버·클라이언트 설정이 기본 비활성화되어 있으며 실제 키 호출은 미검증 |
+| Vercel | Node.js Serverless Function API와 Vite 개발 API 미들웨어 구현. 실제 배포는 미검증 |
 
 위 패키지 버전은 현재 `project/package.json`과 설치된 프로젝트 환경을 기준으로 합니다. `proposal/` 홈페이지도 별도 앱이며 실제 서비스 백엔드가 아닙니다.
 
 ## 2. AI 문제 생성 아키텍처
 
-현재 프로젝트는 Vite 프론트엔드와 IndexedDB만 있습니다. API 폴더·백엔드·OpenAI SDK 및 외부 API 연결은 없습니다. 아래 흐름은 구현 전 제안입니다.
+현재 프로젝트는 Vite 프론트엔드, IndexedDB, 서버 측 API 코드를 포함합니다. 별도 OpenAI SDK는 설치하지 않고 Node.js 내장 `fetch`로 호출합니다. 아래 흐름은 구현된 코드와 아직 미검증인 운영 경계를 함께 설명합니다.
 
 ### 전체 처리 흐름 및 책임 경계
 
 | 단계 | 처리 위치 | 처리 내용 |
 |---|---|---|
-| 1. 학습자료 선택 | 프론트엔드 | IndexedDB에서 `status === 'completed'`인 자료만 선택할 수 있게 합니다. 현재 생성 화면은 예시 자료만 사용합니다. |
+| 1. 학습자료 선택 | 프론트엔드 | IndexedDB에서 `status === 'completed'`인 실제 자료를 선택합니다. |
 | 2. 생성 설정·전송 확인 | 프론트엔드 | 문제 유형·문항 수·난이도를 받습니다. 실제 선택 범위는 미결정입니다. 추출 텍스트가 OpenAI API로 전송됨을 요청 직전에 알리고 확인을 받습니다. |
 | 3. 원문 로드 | 프론트엔드 + IndexedDB | `materialId`로 자료를 다시 읽고 `extractedPages`를 가져옵니다. 원본 `Blob`은 읽거나 전송하지 않습니다. 자료가 없거나 텍스트가 없으면 API를 호출하지 않습니다. |
 | 4. 생성 요청 전달 | 프론트엔드 → 서버 | HTTPS `POST /api/question-generations`에 자료 ID, 생성 설정, 페이지 번호가 포함된 추출 텍스트 구간을 보냅니다. 브라우저는 IndexedDB를 서버와 공유하지 않으므로 필요한 텍스트를 요청 본문에 포함합니다. |
 | 5. 요청 검증 및 AI 호출 | 서버 측 API | 본문 크기·필드·유형·문항 수·난이도·텍스트 한도를 검증한 다음 서버 환경 변수의 API 키로 OpenAI를 호출합니다. |
 | 6. 응답 검증 | 서버 측 API | JSON 스키마, 요청 수·유형, 필수 필드, ID·선택지 참조, 근거 페이지·인용문, 중복 여부를 검사합니다. 유효하지 않은 응답은 정상 결과로 반환하지 않습니다. |
 | 7. 로컬 저장 | 프론트엔드 + IndexedDB | 유효한 응답을 받은 뒤 선택 자료가 아직 존재하는지 확인하고 `question-sets`와 `questions`를 한 트랜잭션으로 저장합니다. 저장 완료 전까지 저장 성공으로 표시하지 않습니다. |
-| 8. 결과 및 풀이 진입 | 프론트엔드 | 저장한 세트와 문제를 보여주고 풀이 화면으로 연결합니다. 현재 풀이 화면은 목업이며 실제 세트 연결은 후속 구현입니다. |
+| 8. 결과 확인 | 프론트엔드 + IndexedDB | 저장한 문제 세트와 개별 문제를 목록·상세로 보여줍니다. 문제 풀이 화면 연결은 미구현입니다. |
 
 서버 함수는 브라우저 IndexedDB에 직접 접근할 수 없으며 문제를 저장하는 현재 원격 DB도 없습니다. 자료 ID는 요청과 결과의 연결 식별자일 뿐 인증 수단이나 자료 소유권 증명이 아닙니다.
 
@@ -49,7 +49,7 @@
 | 별도 Node.js 백엔드 | 익숙한 Node 생태계와 자유로운 서버 구성 | 높음. 별도 실행·배포·도메인·CORS·모니터링 관리가 필요 | 서버에 키를 두면 보호 가능. 배포 설정 책임이 추가됨 | 보통. Vercel 프론트엔드와 백엔드를 따로 운영 | 장시간 작업, 복잡한 큐·상태 관리가 필요해질 때 재검토 |
 | Netlify Functions / Cloudflare Workers 등 | 서버리스의 장점은 유사 | 새 플랫폼과 로컬 개발·런타임 특성을 학습해야 함 | 플랫폼 비밀 변수 사용 시 보호 가능 | 보통 이하. 현재 계획한 Vercel과 별도 플랫폼이 됨 | 특별한 플랫폼 요구가 없는 현재는 추가하지 않음 |
 
-**권고안:** Vercel에 배포할 때 Node.js 런타임 Serverless Function 하나를 `POST /api/question-generations`로 제공하고, 정적 Vite 앱과 함께 배포합니다. Vercel을 선택한 것은 현재 배포 계획에 맞춘 권고이며 아직 확정된 서버 선택이나 구현이 아닙니다. Vite 개발 서버만으로 API 함수가 실행되지는 않으므로, 구현 단계에서 로컬 API 실행·테스트 방법을 함께 결정해야 합니다.
+**선택 및 구현:** Vercel Node.js Serverless Function을 `POST /api/question-generations`로 구현하고, Vite 개발 서버에서는 API 미들웨어가 같은 경로를 처리합니다. Vercel 운영 배포와 실제 OpenAI 호출은 아직 검증하지 않았습니다.
 
 ### 보안 및 오류 원칙
 
@@ -66,8 +66,8 @@
 
 | 항목 | 실제 구현 |
 |---|---|
-| IndexedDB 데이터베이스 | `ai-study-mate-local`, 버전 `1` |
-| Object Store | `study-materials`, `keyPath: 'id'` |
+| IndexedDB 데이터베이스 | `ai-study-mate-local`, 버전 `2` |
+| Object Store | `study-materials`, `question-sets`, `questions` |
 | 자료 레코드 | `StudyMaterial` 타입: `id`, `fileName`, `fileSizeBytes`, `pageCount`, `status`, `createdAt`, `originalFile`, `extractedPages`, `errorMessage` |
 | 페이지별 텍스트 | `extractedPages` 배열의 `{ pageNumber, text }` |
 | 처리 상태 | `processing`, `completed`, `failed` |
@@ -75,14 +75,21 @@
 
 `id`는 `crypto.randomUUID()`로 생성하며, `createdAt`은 ISO 문자열입니다. `studyMaterialStore.ts`의 `getStoredMaterials`, `saveStoredMaterial`, `deleteStoredMaterial`이 저장소 접근을 담당하고, UI는 `useStudyMaterials.ts` 훅을 통해 자료 상태를 사용합니다. 원본과 추출 텍스트는 한 레코드에 함께 저장하고 삭제 시 레코드 전체를 제거합니다.
 
-### 설계 예정·미구현: 문제 및 학습 기록
+### 구현 완료: 문제 세트 및 문제
 
-저장 정책은 향후 학습 데이터도 IndexedDB에 두는 것입니다. 다만 현재 존재하는 Object Store는 `study-materials`뿐이며, 아래 데이터 집합의 실제 타입·레코드 관계·Object Store 구성과 저장 흐름은 아직 설계·구현되지 않았습니다.
+| Object Store | 실제 구조 |
+|---|---|
+| `question-sets` | `QuestionSet` 타입, `keyPath: 'id'`, `materialId`·`createdAt` 인덱스 |
+| `questions` | 유형별 `GeneratedQuestion`, `keyPath: 'id'`, `setId`·복합 `setId_position` 인덱스 |
+
+문제 세트와 문제는 같은 readwrite 트랜잭션으로 저장합니다. 문제 세트는 원본 자료 ID·파일명·삭제 시각을 보존하며, PDF 자료 삭제 시 문제 세트와 문제는 유지하고 `sourceDeletedAt`을 기록합니다.
+
+### 설계 예정·미구현: 풀이 기록 및 복습 데이터
+
+향후 풀이 이력·숙련도·복습 일정도 IndexedDB에 저장하는 방향입니다. 아래 데이터 집합은 실제 Object Store로 구현되지 않았습니다.
 
 | 제안 Object Store | Key / 주요 필드 | 인덱스 제안 | 상태 |
 |---|---|---|---|
-| `question-sets` | `id`, `materialId`, `createdAt`, 생성 설정, `questionCount` | `materialId`, `createdAt` | 제안, 미구현 |
-| `questions` | `id`, `setId`, `position`, 유형별 본문·정답 데이터, 해설, 개념, 출제 근거 | `setId` + `position` | 제안, 미구현 |
 | `learning-attempts` | `id`, `questionId`, 제출 답, `isCorrect`, `elapsedSeconds`, `attemptedAt`, `source` | `questionId` + `attemptedAt`, `isCorrect` | 제안, 미구현 |
 | `question-mastery` | `questionId`, 시도·정답 집계 후보, 숙련도 값, 최근 풀이 시각 | Key 자체로 문제별 1건 | 제안, 수치·상태 타입 미결정 |
 | `review-schedules` | `questionId`, `nextReviewAt`, 갱신 시각 | `nextReviewAt` | 제안, 미구현 |
@@ -93,7 +100,7 @@
 
 문제 생성 결과는 스키마 검증 후 `question-sets`와 `questions`를 같은 IndexedDB readwrite 트랜잭션으로 저장해 세트만 남거나 문제만 저장되는 상태를 방지합니다. 풀이 제출 시에는 이력 추가, 숙련도 갱신, 복습 일정 갱신을 하나의 트랜잭션으로 묶는 것을 권고합니다. 실제 저장소 추가 시 DB 버전을 올리고 기존 `study-materials` 데이터를 삭제하거나 초기화하지 않는 마이그레이션이 필요합니다.
 
-학습자료 삭제 시 연결된 문제 세트·문제·풀이 이력을 함께 삭제할지, 문제와 이력을 보존하고 자료 연결만 남길지는 아직 결정되지 않았습니다. Object Store 간 참조 무결성은 IndexedDB가 자동 보장하지 않으므로 삭제 정책을 정한 뒤 앱 코드에서 원자적으로 처리해야 합니다. 위 제안 저장소들은 현재 구현되어 있지 않습니다.
+현재 학습자료 삭제 시 연결된 문제 세트·문제는 보존하고 세트의 `sourceDeletedAt`을 기록합니다. 향후 풀이 이력의 보존 범위는 미결정입니다. Object Store 간 참조 무결성은 IndexedDB가 자동 보장하지 않으므로 후속 저장소 구현 시 앱 코드에서 원자적으로 처리해야 합니다.
 
 ## 4. PDF 텍스트·긴 문서 처리 전략
 
@@ -128,7 +135,7 @@
 
 ## 5. AI 문제 생성 API 계약
 
-OpenAI API는 현재 미연동입니다. 아래 endpoint와 DTO는 구현 전에 합의할 설계안이며, API 키·환경 변수·실제 호출은 만들지 않았습니다.
+서버 API endpoint, 요청 검증, OpenAI Responses API 호출, 응답 검증은 구현되어 있습니다. 아래 계약은 현재 DTO 구조를 설명합니다. 실제 API 호출은 서버·클라이언트 설정이 기본 비활성화되어 있고, 실제 API 키를 이용한 연결은 검증되지 않았습니다.
 
 ### 요청
 

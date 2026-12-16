@@ -117,11 +117,6 @@ export function AppLayout({ activePage, children, onNavigate }: AppLayoutProps) 
                     >
                       <Icon className={isActive ? 'text-brand-600' : ''} name={item.icon} />
                       <span>{item.label}</span>
-                      {item.id === 'review' && (
-                        <span className="ml-auto rounded-full bg-white px-2 py-0.5 text-[10px] font-bold text-brand-700">
-                          예시
-                        </span>
-                      )}
                     </button>
                   )
                 })}

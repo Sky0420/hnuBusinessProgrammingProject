@@ -2,6 +2,7 @@ import assert from 'node:assert/strict'
 import { test } from 'node:test'
 import { generateQuestions, type GenerationEnvironment } from '../server/questionGeneration.ts'
 import { validateGenerationResponse } from '../src/lib/questionValidation.ts'
+import { resolveQuestionGenerationMode } from '../src/lib/questionGenerationMode.ts'
 import type {
   QuestionGenerationRequest,
   QuestionType,
@@ -61,6 +62,7 @@ function mockOpenAi(
 const configuredEnvironment: GenerationEnvironment = {
   OPENAI_API_KEY: 'test-secret-not-a-real-key',
   OPENAI_MODEL: 'test-model',
+  QUESTION_GENERATION_ENABLED: 'true',
 }
 
 test('세 문제 유형 모두 요청한 개수와 페이지 근거를 갖춘 저장 가능한 결과를 만든다', async () => {
@@ -129,7 +131,7 @@ test('OpenAI 키가 없으면 요청을 외부로 보내지 않고 설정 오류
   const result = await generateQuestions(
     makeRequest(),
     'missing-key-test',
-    {},
+    { QUESTION_GENERATION_ENABLED: 'true' },
     fetcher,
   )
 
@@ -137,6 +139,29 @@ test('OpenAI 키가 없으면 요청을 외부로 보내지 않고 설정 오류
   assert.equal(fetchCalled, false)
   if (result.status === 503) {
     assert.equal(result.body.error.code, 'AI_NOT_CONFIGURED')
+  }
+})
+
+test('기본 설정은 문제 생성을 비활성화하고 라이브 모드에서만 API를 사용한다', async () => {
+  assert.equal(resolveQuestionGenerationMode(undefined), 'disabled')
+  assert.equal(resolveQuestionGenerationMode('disabled'), 'disabled')
+  assert.equal(resolveQuestionGenerationMode('live'), 'live')
+
+  let fetchCalled = false
+  const result = await generateQuestions(
+    makeRequest(),
+    'disabled-mode-test',
+    { OPENAI_API_KEY: 'test-secret-not-a-real-key' },
+    async () => {
+      fetchCalled = true
+      return new Response()
+    },
+  )
+
+  assert.equal(result.status, 503)
+  assert.equal(fetchCalled, false)
+  if (result.status === 503) {
+    assert.equal(result.body.error.code, 'AI_DISABLED')
   }
 })
 
@@ -195,13 +220,42 @@ test('요청보다 적은 문제, 필수 필드 누락, 중복 및 근거 불일
 })
 
 test('OpenAI 오류, 잘못된 JSON 및 과도한 입력을 성공으로 처리하지 않는다', async () => {
-  const providerError = await generateQuestions(
+  const invalidKey = await generateQuestions(
     makeRequest(),
-    'provider-error-test',
+    'invalid-key-test',
     configuredEnvironment,
     mockOpenAi([], 401),
   )
-  assert.equal(providerError.status, 502)
+  assert.equal(invalidKey.status, 502)
+  if (invalidKey.status === 502) {
+    assert.equal(invalidKey.body.error.code, 'AI_AUTH_ERROR')
+    assert.ok(!JSON.stringify(invalidKey.body).includes(configuredEnvironment.OPENAI_API_KEY!))
+  }
+
+  const quotaError = await generateQuestions(
+    makeRequest(),
+    'quota-error-test',
+    configuredEnvironment,
+    mockOpenAi([], 429),
+  )
+  assert.equal(quotaError.status, 429)
+  if (quotaError.status === 429) {
+    assert.equal(quotaError.body.error.code, 'AI_QUOTA_EXCEEDED')
+  }
+
+  const networkError = await generateQuestions(
+    makeRequest(),
+    'network-error-test',
+    configuredEnvironment,
+    async () => {
+      throw new TypeError('network failure')
+    },
+  )
+  assert.equal(networkError.status, 503)
+  if (networkError.status === 503) {
+    assert.equal(networkError.body.error.code, 'AI_NETWORK_ERROR')
+    assert.ok(!JSON.stringify(networkError.body).includes(configuredEnvironment.OPENAI_API_KEY!))
+  }
 
   const malformedJsonFetch: typeof fetch = async () => new Response(
     JSON.stringify({ output_text: '{not-json' }),

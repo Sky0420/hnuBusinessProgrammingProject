@@ -27,12 +27,25 @@ export async function requestGeneratedQuestions(
   request: QuestionGenerationRequest,
   signal: AbortSignal,
 ): Promise<QuestionGenerationResponse> {
-  const response = await fetch('/api/question-generations', {
-    method: 'POST',
-    headers: { 'content-type': 'application/json' },
-    signal,
-    body: JSON.stringify(request),
-  })
+  let response: Response
+  try {
+    response = await fetch('/api/question-generations', {
+      method: 'POST',
+      headers: { 'content-type': 'application/json' },
+      signal,
+      body: JSON.stringify(request),
+    })
+  } catch (error) {
+    if (signal.aborted || (error instanceof Error && error.name === 'AbortError')) {
+      throw error
+    }
+    throw new QuestionGenerationApiError(
+      '서버와 연결할 수 없습니다. 인터넷 연결과 개발 서버 상태를 확인해 주세요.',
+      'AI_NETWORK_ERROR',
+      0,
+      true,
+    )
+  }
 
   let responseBody: unknown
   try {

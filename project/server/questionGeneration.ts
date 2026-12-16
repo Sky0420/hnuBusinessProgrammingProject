@@ -29,6 +29,7 @@ export interface GenerationEnvironment {
   OPENAI_API_KEY?: string
   OPENAI_MODEL?: string
   OPENAI_MAX_OUTPUT_TOKENS?: string
+  QUESTION_GENERATION_ENABLED?: string
   QUESTION_MAX_REQUEST_BYTES?: string
   QUESTION_MAX_SOURCE_CHARACTERS?: string
   QUESTION_RATE_LIMIT_PER_MINUTE?: string
@@ -415,16 +416,30 @@ async function requestOpenAi(
     throw new RequestError(
       429,
       'AI_QUOTA_EXCEEDED',
-      'AI 사용 한도에 도달했습니다. 잠시 후 다시 시도해 주세요.',
+      'OpenAI 사용량 또는 요청 한도에 도달했습니다. 잠시 후 다시 시도해 주세요.',
+      true,
+    )
+  }
+  if (response.status === 401 || response.status === 403) {
+    throw new RequestError(
+      502,
+      'AI_AUTH_ERROR',
+      '서버에 등록된 OpenAI API 키가 유효하지 않거나 사용 권한이 없습니다. 서버 설정을 확인해 주세요.',
+    )
+  }
+  if (response.status >= 500) {
+    throw new RequestError(
+      503,
+      'AI_SERVICE_UNAVAILABLE',
+      'OpenAI 서비스를 일시적으로 사용할 수 없습니다. 잠시 후 다시 시도해 주세요.',
       true,
     )
   }
   if (!response.ok) {
     throw new RequestError(
-      response.status >= 500 ? 503 : 502,
-      'AI_PROVIDER_ERROR',
-      '문제를 생성하지 못했습니다. 잠시 후 다시 시도해 주세요.',
-      true,
+      502,
+      'AI_CONFIGURATION_ERROR',
+      'OpenAI 요청 설정을 확인하지 못했습니다. 서버의 모델 및 API 설정을 확인해 주세요.',
     )
   }
 
@@ -445,6 +460,14 @@ export async function generateQuestions(
   const timeoutMs = environmentInteger(env, 'QUESTION_API_TIMEOUT_MS', 45_000, 5_000, 60_000)
 
   try {
+    if (env.QUESTION_GENERATION_ENABLED !== 'true') {
+      throw new RequestError(
+        503,
+        'AI_DISABLED',
+        '실제 AI 문제 생성이 비활성화되어 있습니다. 서버 설정을 확인해 주세요.',
+      )
+    }
+
     const bodyBytes = new TextEncoder().encode(JSON.stringify(body)).length
     if (bodyBytes > maxRequestBytes) {
       throw new RequestError(413, 'SOURCE_TOO_LARGE', '요청한 학습자료가 너무 큽니다.')
@@ -508,7 +531,10 @@ export async function generateQuestions(
       return errorResult(502, 'INVALID_AI_RESPONSE', 'AI 응답을 확인하지 못했습니다.')
     }
     if (error instanceof Error && error.name === 'TimeoutError') {
-      return errorResult(503, 'AI_PROVIDER_ERROR', '문제 생성 요청 시간이 초과되었습니다. 다시 시도해 주세요.', true)
+      return errorResult(503, 'AI_TIMEOUT', '문제 생성 요청 시간이 초과되었습니다. 다시 시도해 주세요.', true)
+    }
+    if (error instanceof TypeError) {
+      return errorResult(503, 'AI_NETWORK_ERROR', 'OpenAI 서버와 연결하지 못했습니다. 네트워크 상태를 확인한 뒤 다시 시도해 주세요.', true)
     }
 
     return errorResult(503, 'AI_PROVIDER_ERROR', '문제를 생성하지 못했습니다. 잠시 후 다시 시도해 주세요.', true)

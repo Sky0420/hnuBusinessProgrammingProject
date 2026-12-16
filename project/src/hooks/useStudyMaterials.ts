@@ -13,6 +13,10 @@ import type {
   StudyMaterial,
 } from '../types/studyMaterial'
 
+const bundledFileName = '7주차_교안.pdf'
+const bundledMaterialId = 'bundled-week-7-material'
+const bundledMaterialMarker = 'ai-study-mate:week-7-material-loaded'
+
 export interface StudyMaterialsState {
   materials: StudyMaterial[]
   isLoading: boolean
@@ -31,6 +35,67 @@ function errorMessage(error: unknown, fallback: string): string {
 
 function sortMaterials(materials: StudyMaterial[]): StudyMaterial[] {
   return [...materials].sort((left, right) => right.createdAt.localeCompare(left.createdAt))
+}
+
+function hasBundledMaterialBeenLoaded(): boolean {
+  try {
+    return window.localStorage.getItem(bundledMaterialMarker) === 'true'
+  } catch {
+    return false
+  }
+}
+
+function markBundledMaterialAsLoaded(): boolean {
+  try {
+    window.localStorage.setItem(bundledMaterialMarker, 'true')
+    return true
+  } catch {
+    return false
+  }
+}
+
+async function loadBundledMaterial(): Promise<StudyMaterial> {
+  const response = await fetch('/materials/week-7-lecture.pdf')
+  if (!response.ok) {
+    throw new Error('기본 학습자료 PDF를 불러오지 못했습니다.')
+  }
+
+  const file = new File([await response.blob()], bundledFileName, { type: 'application/pdf' })
+  await validatePdfFile(file, file.name)
+
+  const processingMaterial: StudyMaterial = {
+    id: bundledMaterialId,
+    fileName: file.name,
+    fileSizeBytes: file.size,
+    pageCount: 0,
+    status: 'processing',
+    createdAt: new Date().toISOString(),
+    originalFile: file,
+    extractedPages: [],
+    errorMessage: null,
+  }
+
+  await saveStoredMaterial(processingMaterial)
+
+  try {
+    const extractedPages = await extractPdfPages(file, () => undefined)
+    const completedMaterial: StudyMaterial = {
+      ...processingMaterial,
+      pageCount: extractedPages.length,
+      status: 'completed',
+      extractedPages,
+    }
+    await saveStoredMaterial(completedMaterial)
+    return completedMaterial
+  } catch (error) {
+    const failedMaterial: StudyMaterial = {
+      ...processingMaterial,
+      status: 'failed',
+      errorMessage: errorMessage(error, 'PDF 텍스트 추출 중 알 수 없는 오류가 발생했습니다.'),
+    }
+    await saveStoredMaterial(failedMaterial)
+    return failedMaterial
+  }
 }
 
 export function useStudyMaterials(): StudyMaterialsState {
@@ -57,7 +122,7 @@ export function useStudyMaterials(): StudyMaterialsState {
           const interruptedMaterial: StudyMaterial = {
             ...material,
             status: 'failed',
-            errorMessage: '분석이 중단되었습니다. 다시 분석을 눌러 처리해 주세요.',
+            errorMessage: '텍스트 추출이 중단되었습니다. 다시 추출을 눌러 처리해 주세요.',
           }
 
           try {
@@ -69,6 +134,26 @@ export function useStudyMaterials(): StudyMaterialsState {
           }
 
           recoveredMaterials.push(interruptedMaterial)
+        }
+
+        const bundledMaterialExists = recoveredMaterials.some(
+          (material) => material.fileName === bundledFileName,
+        )
+        if (bundledMaterialExists) {
+          if (!markBundledMaterialAsLoaded() && isMounted) {
+            setLoadError('기본 학습자료 등록 상태를 브라우저에 기억하지 못했습니다.')
+          }
+        } else if (!hasBundledMaterialBeenLoaded()) {
+          try {
+            recoveredMaterials.push(await loadBundledMaterial())
+            if (!markBundledMaterialAsLoaded() && isMounted) {
+              setLoadError('기본 학습자료 등록 상태를 브라우저에 기억하지 못했습니다.')
+            }
+          } catch (error) {
+            if (isMounted) {
+              setLoadError(errorMessage(error, '기본 학습자료를 등록하지 못했습니다.'))
+            }
+          }
         }
 
         if (isMounted) {
@@ -135,7 +220,7 @@ export function useStudyMaterials(): StudyMaterialsState {
         ...material,
         status: 'failed',
         extractedPages: [],
-        errorMessage: errorMessage(error, 'PDF 분석 중 알 수 없는 오류가 발생했습니다.'),
+        errorMessage: errorMessage(error, 'PDF 텍스트 추출 중 알 수 없는 오류가 발생했습니다.'),
       }
 
       try {
@@ -144,7 +229,7 @@ export function useStudyMaterials(): StudyMaterialsState {
       } catch (saveError) {
         const failedToPersist: StudyMaterial = {
           ...failedMaterial,
-          errorMessage: `${failedMaterial.errorMessage} 분석 실패 상태도 저장하지 못했습니다. ${errorMessage(saveError, '저장 공간을 확인해 주세요.')}`,
+          errorMessage: `${failedMaterial.errorMessage} 추출 실패 상태도 저장하지 못했습니다. ${errorMessage(saveError, '저장 공간을 확인해 주세요.')}`,
         }
         replaceMaterial(failedToPersist)
         setUploadError(failedToPersist.errorMessage)

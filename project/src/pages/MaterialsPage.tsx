@@ -1,9 +1,8 @@
-import { useState, type ChangeEvent } from 'react'
+import { useEffect, useState, type ChangeEvent } from 'react'
 import { Button } from '../components/ui/Button'
 import { Card } from '../components/ui/Card'
 import { Icon } from '../components/ui/Icon'
 import { PageHeader } from '../components/ui/PageHeader'
-import { demoMaterials } from '../data/demoData'
 import type { StudyMaterialsState } from '../hooks/useStudyMaterials'
 import type { StudyMaterial } from '../types/studyMaterial'
 import type { PageActions } from '../types/navigation'
@@ -17,9 +16,9 @@ const statusClasses = {
 }
 
 const statusLabels = {
-  processing: '분석 중',
-  completed: '분석 완료',
-  failed: '분석 실패',
+  processing: '텍스트 추출 중',
+  completed: '텍스트 추출 완료',
+  failed: '텍스트 추출 실패',
 }
 
 function formatFileSize(size: number): string {
@@ -41,20 +40,27 @@ function MaterialCard({
   progress,
   onDelete,
   onRetry,
+  onNavigate,
 }: {
   material: StudyMaterial
   progress?: { currentPage: number; totalPages: number }
   onDelete: (id: string) => Promise<void>
   onRetry: (id: string) => Promise<void>
+  onNavigate: (page: 'generation') => void
 }) {
   const [previewOpen, setPreviewOpen] = useState(false)
   const [previewPage, setPreviewPage] = useState(1)
   const [confirmDelete, setConfirmDelete] = useState(false)
+  const [originalPdfUrl] = useState(() => URL.createObjectURL(material.originalFile))
   const selectedPage = material.extractedPages.find((page) => page.pageNumber === previewPage)
   const progressPercent =
     progress && progress.totalPages > 0
       ? Math.round((progress.currentPage / progress.totalPages) * 100)
       : 0
+
+  useEffect(() => {
+    return () => URL.revokeObjectURL(originalPdfUrl)
+  }, [originalPdfUrl])
 
   return (
     <Card className="min-w-0 p-5 sm:p-6">
@@ -104,19 +110,35 @@ function MaterialCard({
         </div>
 
         <div className="flex flex-wrap items-center gap-2 sm:justify-end">
-          {material.status === 'completed' && (
-            <Button
-              aria-expanded={previewOpen}
-              onClick={() => setPreviewOpen((open) => !open)}
-              size="sm"
-              variant="outline"
+          {originalPdfUrl && (
+            <a
+              className="inline-flex min-h-9 items-center justify-center gap-2 rounded-xl border border-line bg-white px-3 text-xs font-semibold text-ink transition-colors hover:border-brand-300 hover:bg-brand-50"
+              href={originalPdfUrl}
+              rel="noopener noreferrer"
+              target="_blank"
             >
-              {previewOpen ? '미리보기 닫기' : '텍스트 미리보기'}
-            </Button>
+              <Icon name="file" />
+              원본 PDF 보기
+            </a>
+          )}
+          {material.status === 'completed' && (
+            <>
+              <Button
+                aria-expanded={previewOpen}
+                onClick={() => setPreviewOpen((open) => !open)}
+                size="sm"
+                variant="outline"
+              >
+                {previewOpen ? '미리보기 닫기' : '텍스트 미리보기'}
+              </Button>
+              <Button onClick={() => onNavigate('generation')} size="sm" variant="outline">
+                문제 생성
+              </Button>
+            </>
           )}
           {material.status === 'failed' && (
             <Button onClick={() => void onRetry(material.id)} size="sm" variant="secondary">
-              다시 분석
+              텍스트 다시 추출
             </Button>
           )}
           {confirmDelete ? (
@@ -238,7 +260,7 @@ export function MaterialsPage({
             htmlFor="pdf-upload"
           >
             <Icon name="file" />
-            {hasProcessingMaterial ? '분석 중…' : 'PDF 파일 선택'}
+            {hasProcessingMaterial ? '텍스트 추출 중…' : 'PDF 파일 선택'}
             <input
               accept="application/pdf,.pdf"
               className="sr-only"
@@ -289,6 +311,7 @@ export function MaterialsPage({
               <MaterialCard
                 key={material.id}
                 material={material}
+                onNavigate={onNavigate}
                 onDelete={deleteMaterial}
                 onRetry={retryMaterial}
                 progress={progressById[material.id]}
@@ -308,33 +331,6 @@ export function MaterialsPage({
         )}
       </section>
 
-      <Card className="overflow-hidden">
-        <div className="flex items-center justify-between border-b border-line px-5 py-4 sm:px-6">
-          <div>
-            <h2 className="text-base font-bold">화면 예시 자료</h2>
-            <p className="mt-1 text-xs text-ink-muted">기존 목업 데이터를 구분해 보존했습니다. 실제 파일이 아닙니다.</p>
-          </div>
-          <span className="rounded-full bg-page px-3 py-1 text-xs font-bold text-ink-muted">시연용</span>
-        </div>
-        <div className="divide-y divide-line">
-          {demoMaterials.map((material) => (
-            <div className="flex flex-col gap-4 px-5 py-4 sm:flex-row sm:items-center sm:justify-between sm:px-6" key={material.id}>
-              <div className="flex min-w-0 items-center gap-3">
-                <span className="grid h-11 w-11 shrink-0 place-items-center rounded-xl bg-page text-ink-muted">
-                  <Icon name="file" />
-                </span>
-                <div className="min-w-0">
-                  <p className="truncate text-sm font-semibold">{material.name}</p>
-                  <p className="mt-1 text-xs text-ink-muted">{material.detail} · 목업</p>
-                </div>
-              </div>
-              <Button onClick={() => onNavigate('generation')} size="sm" variant="outline">
-                생성 화면 보기
-              </Button>
-            </div>
-          ))}
-        </div>
-      </Card>
     </div>
   )
 }

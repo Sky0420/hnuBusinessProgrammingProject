@@ -8,11 +8,16 @@ import {
   requestGeneratedQuestions,
 } from '../lib/questionGenerationApi'
 import { getStoredMaterial } from '../lib/studyMaterialStore'
+import { resolveQuestionGenerationMode } from '../lib/questionGenerationMode'
 import {
   getQuestionSets,
   getQuestionsForSet,
   saveQuestionGeneration,
 } from '../lib/questionStore'
+import {
+  createWeekSevenSampleQuestions,
+  weekSevenSampleSetId,
+} from '../lib/weekSevenSampleQuestions'
 import type { StudyMaterialsState } from '../hooks/useStudyMaterials'
 import type {
   GeneratedQuestion,
@@ -91,12 +96,21 @@ export function GenerationPage({
   const [selectedQuestionId, setSelectedQuestionId] = useState('')
   const [isLoadingSets, setIsLoadingSets] = useState(true)
   const [setsError, setSetsError] = useState<string | null>(null)
+  const [sampleLoadStatus, setSampleLoadStatus] = useState<'idle' | 'loading' | 'complete'>('idle')
+  const [sampleLoadError, setSampleLoadError] = useState<string | null>(null)
   const requestController = useRef<AbortController | null>(null)
+  const generationLock = useRef(false)
+  const sampleLoadLock = useRef(false)
+  const generationMode = resolveQuestionGenerationMode(
+    import.meta.env.VITE_QUESTION_GENERATION_MODE,
+  )
+  const isLiveMode = generationMode === 'live'
 
   const availableMaterials = useMemo(
     () => materials.filter((material) => material.status === 'completed'),
     [materials],
   )
+  const weekSevenMaterial = availableMaterials.find((material) => material.fileName === '7주차_교안.pdf')
   const selectedMaterialId = availableMaterials.some((material) => material.id === materialId)
     ? materialId
     : availableMaterials[0]?.id ?? ''
@@ -191,7 +205,78 @@ export function GenerationPage({
     }
   }
 
+  async function openWeekSevenSampleSet(): Promise<void> {
+    if (sampleLoadLock.current) {
+      return
+    }
+
+    sampleLoadLock.current = true
+    setSampleLoadStatus('loading')
+    setSampleLoadError(null)
+
+    try {
+      if (!weekSevenMaterial) {
+        throw new Error('7주차 교안 PDF가 없습니다. 학습자료 화면에서 먼저 등록해 주세요.')
+      }
+
+      const latestMaterial = await getStoredMaterial(weekSevenMaterial.id)
+      if (!latestMaterial || latestMaterial.status !== 'completed') {
+        throw new Error('7주차 교안의 텍스트 추출이 완료되지 않았습니다.')
+      }
+
+      const storedSets = await getQuestionSets()
+      let sampleSet = storedSets.find(
+        (set) => set.id === weekSevenSampleSetId && set.materialId === latestMaterial.id,
+      )
+      let sampleQuestions = sampleSet ? await getQuestionsForSet(sampleSet.id) : []
+
+      if (
+        !sampleSet ||
+        sampleSet.questionCount !== 5 ||
+        sampleQuestions.length !== 5
+      ) {
+        const questionSet: QuestionSet = {
+          id: weekSevenSampleSetId,
+          materialId: latestMaterial.id,
+          sourceFileName: latestMaterial.fileName,
+          sourceDeletedAt: null,
+          createdAt: new Date().toISOString(),
+          settings: {
+            questionType: 'multiple_choice',
+            count: 5,
+            difficulty: 'medium',
+          },
+          questionCount: 5,
+        }
+        sampleQuestions = createWeekSevenSampleQuestions(questionSet.id)
+        sampleSet = await saveQuestionGeneration(questionSet, sampleQuestions)
+      }
+
+      setQuestionSets((current) => [
+        sampleSet,
+        ...current.filter((set) => set.id !== sampleSet.id),
+      ])
+      setSelectedSetId(sampleSet.id)
+      setLoadedQuestions({ setId: sampleSet.id, questions: sampleQuestions })
+      setSelectedQuestionId(sampleQuestions[0]?.id ?? '')
+      setSampleLoadStatus('complete')
+    } catch (error) {
+      setSampleLoadStatus('idle')
+      setSampleLoadError(
+        error instanceof Error ? error.message : '시연용 문제 세트를 불러오지 못했습니다.',
+      )
+    } finally {
+      sampleLoadLock.current = false
+    }
+  }
+
   async function generateQuestions(): Promise<void> {
+    if (!isLiveMode) {
+      return
+    }
+    if (generationLock.current) {
+      return
+    }
     setGenerationError(null)
     if (!hasConfirmedDataTransfer) {
       setGenerationError('외부 AI 전송 안내를 확인한 뒤 동의해 주세요.')
@@ -202,6 +287,7 @@ export function GenerationPage({
       return
     }
 
+    generationLock.current = true
     setGenerationStatus('generating')
     setHasConfirmedDataTransfer(false)
     const controller = new AbortController()
@@ -250,6 +336,7 @@ export function GenerationPage({
       if (requestController.current === controller) {
         requestController.current = null
       }
+      generationLock.current = false
     }
   }
 
@@ -265,9 +352,11 @@ export function GenerationPage({
   return (
     <div className="space-y-6">
       <PageHeader
-        description="저장된 학습자료에서 문제를 생성하고, 생성 결과는 이 브라우저에 저장합니다."
-        eyebrow="학습 공간 · AI 문제 생성"
-        title="AI 문제 생성"
+        description={isLiveMode
+          ? '저장된 학습자료에서 문제를 생성하고, 생성 결과는 이 브라우저에 저장합니다.'
+          : '7주차 교안의 내용을 바탕으로 구성한 시연용 문제 세트를 확인할 수 있습니다.'}
+        eyebrow={isLiveMode ? '학습 공간 · AI 문제 생성' : '학습 공간 · 시연용 문제'}
+        title={isLiveMode ? 'AI 문제 생성' : '문제 생성'}
       />
 
       {(materialsError || setsError) && (
@@ -279,14 +368,55 @@ export function GenerationPage({
       <div className="grid gap-5 xl:grid-cols-[1.15fr_0.85fr]">
         <Card className="p-5 sm:p-7">
           <div>
-            <h2 className="text-base font-bold">문제 생성 설정</h2>
+            <h2 className="text-base font-bold">{isLiveMode ? '문제 생성 설정' : '시연용 문제 세트'}</h2>
             <p className="mt-1 text-xs leading-5 text-ink-muted">
-              AI는 선택한 자료의 추출 텍스트만 사용하며, PDF 원본은 전송하지 않습니다.
+              {isLiveMode
+                ? 'AI는 선택한 자료의 추출 텍스트만 사용하며, PDF 원본은 전송하지 않습니다.'
+                : '아래 문항은 PDF 근거와 함께 미리 구성한 자료입니다. OpenAI API 호출이나 PDF 텍스트 전송은 발생하지 않습니다.'}
             </p>
           </div>
 
           {materialsLoading ? (
             <p className="mt-6 text-sm text-ink-muted" role="status">학습자료를 불러오는 중입니다...</p>
+          ) : !isLiveMode ? (
+            <div className="mt-6 rounded-2xl border border-brand-100 bg-brand-50/70 p-5">
+              <div className="flex items-start gap-3">
+                <span className="grid h-10 w-10 shrink-0 place-items-center rounded-xl bg-white text-brand-600">
+                  <Icon name="sparkles" />
+                </span>
+                <div>
+                  <h3 className="text-sm font-bold text-ink">7주차 교안 · 객관식 5문항 · 보통</h3>
+                  <p className="mt-1 text-xs leading-5 text-ink-muted">
+                    문제는 교안 내용을 바탕으로 준비한 시연용 예시이며, 각 문항에서 페이지 근거를 확인할 수 있습니다.
+                  </p>
+                </div>
+              </div>
+              {weekSevenMaterial ? (
+                <Button
+                  className="mt-5"
+                  disabled={sampleLoadStatus === 'loading' || isLoadingSets}
+                  onClick={() => void openWeekSevenSampleSet()}
+                >
+                  {sampleLoadStatus === 'loading' ? '문제 세트 불러오는 중...' : '시연용 문제 세트 보기'}
+                </Button>
+              ) : (
+                <div className="mt-5">
+                  <p className="text-sm text-ink-muted">등록된 7주차 교안 PDF를 찾을 수 없습니다.</p>
+                  <Button className="mt-3" onClick={() => onNavigate('materials')} variant="outline">
+                    학습자료 관리로 이동
+                    <Icon name="arrow-right" />
+                  </Button>
+                </div>
+              )}
+              {sampleLoadStatus === 'complete' && (
+                <p className="mt-3 text-xs text-brand-800" role="status">
+                  시연용 문제 세트가 IndexedDB에 저장되어 표시되었습니다. AI API는 호출하지 않았습니다.
+                </p>
+              )}
+              {sampleLoadError && (
+                <p className="mt-3 text-sm text-rose-700" role="alert">{sampleLoadError}</p>
+              )}
+            </div>
           ) : availableMaterials.length === 0 ? (
             <div className="mt-6 rounded-2xl border border-dashed border-line bg-page/70 p-5 text-sm text-ink-muted">
               <p>문제를 생성할 수 있는 학습자료가 없습니다.</p>
@@ -382,7 +512,7 @@ export function GenerationPage({
               <div className="mt-5 flex flex-col gap-3 sm:flex-row sm:items-center">
                 <Button
                   className="w-full sm:w-auto"
-                  disabled={isBusy || !hasConfirmedDataTransfer}
+                  disabled={isBusy || !hasConfirmedDataTransfer || !isLiveMode}
                   onClick={() => void generateQuestions()}
                 >
                   <Icon name="sparkles" />
@@ -394,7 +524,6 @@ export function GenerationPage({
                   </Button>
                 )}
               </div>
-
               {generationStatus === 'generating' || generationStatus === 'saving' || generationStatus === 'complete' ? (
                 <p className="mt-4 text-sm text-brand-700" role="status">{busyLabel}</p>
               ) : null}
@@ -446,6 +575,11 @@ export function GenerationPage({
                     type="button"
                   >
                     <span className="block truncate text-sm font-semibold text-ink">{set.sourceFileName}</span>
+                    {set.id === weekSevenSampleSetId && (
+                      <span className="mt-1 inline-flex rounded-full bg-amber-50 px-2 py-0.5 text-[10px] font-bold text-amber-800">
+                        시연용 예시 · AI 생성 아님
+                      </span>
+                    )}
                     <span className="mt-1 block text-xs text-ink-muted">
                       {questionTypeLabels[set.settings.questionType]} · {set.questionCount}문제 · {difficultyLabels[set.settings.difficulty]}
                     </span>
@@ -466,11 +600,18 @@ export function GenerationPage({
       {selectedSet && (
         <section aria-labelledby="generated-questions-title" className="space-y-4">
           <div>
-            <h2 className="text-lg font-bold" id="generated-questions-title">생성된 문제</h2>
+            <h2 className="text-lg font-bold" id="generated-questions-title">
+              {selectedSet.id === weekSevenSampleSetId ? '시연용 문제 세트' : '생성된 문제'}
+            </h2>
             <p className="mt-1 text-sm text-ink-muted">
               {selectedSet.sourceFileName} · {selectedSet.questionCount}문제
               {selectedSet.sourceDeletedAt ? ' · 원본 학습자료는 삭제되었습니다.' : ''}
             </p>
+            {selectedSet.id === weekSevenSampleSetId && (
+              <p className="mt-1 text-xs text-ink-muted">
+                PDF 내용을 바탕으로 미리 구성한 문항이며, OpenAI API를 호출해 생성한 결과가 아닙니다.
+              </p>
+            )}
           </div>
           <div className="grid gap-5 xl:grid-cols-[0.7fr_1.3fr]">
             <Card className="p-4 sm:p-5">
