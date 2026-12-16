@@ -263,7 +263,7 @@ export function GenerationPage({
     } catch (error) {
       setSampleLoadStatus('idle')
       setSampleLoadError(
-        error instanceof Error ? error.message : '시연용 문제 세트를 불러오지 못했습니다.',
+        error instanceof Error ? error.message : '문제 세트를 불러오지 못했습니다.',
       )
     } finally {
       sampleLoadLock.current = false
@@ -354,8 +354,8 @@ export function GenerationPage({
       <PageHeader
         description={isLiveMode
           ? '저장된 학습자료에서 문제를 생성하고, 생성 결과는 이 브라우저에 저장합니다.'
-          : '7주차 교안의 내용을 바탕으로 구성한 시연용 문제 세트를 확인할 수 있습니다.'}
-        eyebrow={isLiveMode ? '학습 공간 · AI 문제 생성' : '학습 공간 · 시연용 문제'}
+          : '저장된 문제 세트를 확인하고 학습자료에 근거한 문제를 풀 수 있습니다.'}
+        eyebrow={isLiveMode ? '학습 공간 · AI 문제 생성' : '학습 공간 · 문제 세트'}
         title={isLiveMode ? 'AI 문제 생성' : '문제 생성'}
       />
 
@@ -368,11 +368,11 @@ export function GenerationPage({
       <div className="grid gap-5 xl:grid-cols-[1.15fr_0.85fr]">
         <Card className="p-5 sm:p-7">
           <div>
-            <h2 className="text-base font-bold">{isLiveMode ? '문제 생성 설정' : '시연용 문제 세트'}</h2>
+            <h2 className="text-base font-bold">{isLiveMode ? '문제 생성 설정' : '준비된 문제 세트'}</h2>
             <p className="mt-1 text-xs leading-5 text-ink-muted">
               {isLiveMode
                 ? 'AI는 선택한 자료의 추출 텍스트만 사용하며, PDF 원본은 전송하지 않습니다.'
-                : '아래 문항은 PDF 근거와 함께 미리 구성한 자료입니다. OpenAI API 호출이나 PDF 텍스트 전송은 발생하지 않습니다.'}
+                : '교안의 출처 근거를 확인할 수 있는 문제입니다. 이 세트는 미리 작성되었으며 OpenAI API 호출이나 PDF 텍스트 전송은 하지 않습니다.'}
             </p>
           </div>
 
@@ -387,7 +387,7 @@ export function GenerationPage({
                 <div>
                   <h3 className="text-sm font-bold text-ink">7주차 교안 · 객관식 5문항 · 보통</h3>
                   <p className="mt-1 text-xs leading-5 text-ink-muted">
-                    문제는 교안 내용을 바탕으로 준비한 시연용 예시이며, 각 문항에서 페이지 근거를 확인할 수 있습니다.
+                    각 문항에 교안의 페이지 근거와 해설이 포함되어 있습니다.
                   </p>
                 </div>
               </div>
@@ -397,7 +397,7 @@ export function GenerationPage({
                   disabled={sampleLoadStatus === 'loading' || isLoadingSets}
                   onClick={() => void openWeekSevenSampleSet()}
                 >
-                  {sampleLoadStatus === 'loading' ? '문제 세트 불러오는 중...' : '시연용 문제 세트 보기'}
+                  {sampleLoadStatus === 'loading' ? '문제 세트 불러오는 중...' : '문제 세트 보기'}
                 </Button>
               ) : (
                 <div className="mt-5">
@@ -410,7 +410,7 @@ export function GenerationPage({
               )}
               {sampleLoadStatus === 'complete' && (
                 <p className="mt-3 text-xs text-brand-800" role="status">
-                  시연용 문제 세트가 IndexedDB에 저장되어 표시되었습니다. AI API는 호출하지 않았습니다.
+                  문제 세트를 IndexedDB에 저장했습니다. 이 세트는 미리 작성된 자료이며 AI API는 호출하지 않았습니다.
                 </p>
               )}
               {sampleLoadError && (
@@ -577,7 +577,7 @@ export function GenerationPage({
                     <span className="block truncate text-sm font-semibold text-ink">{set.sourceFileName}</span>
                     {set.id === weekSevenSampleSetId && (
                       <span className="mt-1 inline-flex rounded-full bg-amber-50 px-2 py-0.5 text-[10px] font-bold text-amber-800">
-                        시연용 예시 · AI 생성 아님
+                        교안 기반 예시
                       </span>
                     )}
                     <span className="mt-1 block text-xs text-ink-muted">
@@ -601,7 +601,7 @@ export function GenerationPage({
         <section aria-labelledby="generated-questions-title" className="space-y-4">
           <div>
             <h2 className="text-lg font-bold" id="generated-questions-title">
-              {selectedSet.id === weekSevenSampleSetId ? '시연용 문제 세트' : '생성된 문제'}
+              {selectedSet.id === weekSevenSampleSetId ? '준비된 문제 세트' : '생성된 문제'}
             </h2>
             <p className="mt-1 text-sm text-ink-muted">
               {selectedSet.sourceFileName} · {selectedSet.questionCount}문제
@@ -609,9 +609,13 @@ export function GenerationPage({
             </p>
             {selectedSet.id === weekSevenSampleSetId && (
               <p className="mt-1 text-xs text-ink-muted">
-                PDF 내용을 바탕으로 미리 구성한 문항이며, OpenAI API를 호출해 생성한 결과가 아닙니다.
+                교안 내용을 바탕으로 미리 작성된 예시 문항이며, OpenAI API 생성 결과는 아닙니다.
               </p>
             )}
+            <Button className="mt-3" onClick={() => onNavigate('practice')} variant="outline">
+              이 문제 세트 풀기
+              <Icon name="arrow-right" />
+            </Button>
           </div>
           <div className="grid gap-5 xl:grid-cols-[0.7fr_1.3fr]">
             <Card className="p-4 sm:p-5">

@@ -3,6 +3,7 @@ import { test } from 'node:test'
 import { generateQuestions, type GenerationEnvironment } from '../server/questionGeneration.ts'
 import { validateGenerationResponse } from '../src/lib/questionValidation.ts'
 import { resolveQuestionGenerationMode } from '../src/lib/questionGenerationMode.ts'
+import { isAnswerCorrect } from '../src/lib/answerGrading.ts'
 import type {
   QuestionGenerationRequest,
   QuestionType,
@@ -101,6 +102,51 @@ test('세 문제 유형 모두 요청한 개수와 페이지 근거를 갖춘 �
       }
     }
   }
+})
+
+test('문제 유형별로 제출 답안을 채점하고 단답형 허용 답변을 비교한다', () => {
+  const multipleChoice = {
+    id: 'mc-1',
+    setId: 'set-1',
+    position: 1,
+    type: 'multiple_choice' as const,
+    prompt: '정답을 고르세요.',
+    choices: [{ id: 'a', text: '정답' }, { id: 'b', text: '오답' }],
+    correctOptionId: 'a',
+    explanation: '설명',
+    concepts: [],
+    evidence: [],
+  }
+  const trueFalse = {
+    id: 'tf-1',
+    setId: 'set-1',
+    position: 2,
+    type: 'true_false' as const,
+    prompt: '참인가요?',
+    correctAnswer: true,
+    explanation: '설명',
+    concepts: [],
+    evidence: [],
+  }
+  const shortAnswer = {
+    id: 'sa-1',
+    setId: 'set-1',
+    position: 3,
+    type: 'short_answer' as const,
+    prompt: '정답을 입력하세요.',
+    correctAnswer: 'React 컴포넌트',
+    acceptedAnswers: ['컴포넌트'],
+    explanation: '설명',
+    concepts: [],
+    evidence: [],
+  }
+
+  assert.equal(isAnswerCorrect(multipleChoice, 'a'), true)
+  assert.equal(isAnswerCorrect(multipleChoice, 'b'), false)
+  assert.equal(isAnswerCorrect(trueFalse, true), true)
+  assert.equal(isAnswerCorrect(trueFalse, false), false)
+  assert.equal(isAnswerCorrect(shortAnswer, ' 컴포넌트 '), true)
+  assert.equal(isAnswerCorrect(shortAnswer, '잘못된 답'), false)
 })
 
 test('5개, 10개, 20개 요청은 각각 같은 개수의 문제만 성공으로 반환한다', async () => {
