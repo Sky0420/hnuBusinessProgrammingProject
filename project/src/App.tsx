@@ -6,30 +6,36 @@ import { GenerationPage } from './pages/GenerationPage'
 import { MaterialsPage } from './pages/MaterialsPage'
 import { MistakesPage } from './pages/MistakesPage'
 import { PracticePage } from './pages/PracticePage'
+import { PlansPage } from './pages/PlansPage'
 import { ReviewPage } from './pages/ReviewPage'
 import { StatisticsPage } from './pages/StatisticsPage'
 import { useStudyMaterials } from './hooks/useStudyMaterials'
-import type { PageActions, PageId } from './types/navigation'
+import type { NavigationOptions, PageActions, PageId } from './types/navigation'
 
-const pages: Record<Exclude<PageId, 'dashboard' | 'materials' | 'generation'>, ComponentType<PageActions>> = {
-  practice: PracticePage,
+const pages: Record<Exclude<PageId, 'dashboard' | 'materials' | 'generation' | 'practice'>, ComponentType<PageActions>> = {
   mistakes: MistakesPage,
   review: ReviewPage,
   statistics: StatisticsPage,
+  plans: PlansPage,
 }
 
 function App() {
   const [activePage, setActivePage] = useState<PageId>('dashboard')
   const [notice, setNotice] = useState('')
+  const [practiceRequest, setPracticeRequest] = useState<NavigationOptions | null>(null)
   const studyMaterials = useStudyMaterials()
   const ActivePage =
-    activePage === 'dashboard' || activePage === 'materials' || activePage === 'generation'
+    activePage === 'dashboard' ||
+    activePage === 'materials' ||
+    activePage === 'generation' ||
+    activePage === 'practice'
       ? null
       : pages[activePage]
 
   const pageActions: PageActions = {
-    onNavigate: (page) => {
+    onNavigate: (page, options) => {
       setActivePage(page)
+      setPracticeRequest(page === 'practice' ? options ?? null : null)
       setNotice('')
     },
     onNotice: setNotice,
@@ -68,6 +74,12 @@ function App() {
             materialsError={studyMaterials.loadError}
             materialsLoading={studyMaterials.isLoading}
             onNavigate={pageActions.onNavigate}
+          />
+        ) : activePage === 'practice' ? (
+          <PracticePage
+            {...pageActions}
+            initialQuestionIds={practiceRequest?.questionIds}
+            initialSetId={practiceRequest?.questionSetId}
           />
         ) : ActivePage ? (
           <ActivePage {...pageActions} />

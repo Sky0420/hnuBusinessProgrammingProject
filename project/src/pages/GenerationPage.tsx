@@ -612,7 +612,11 @@ export function GenerationPage({
                 교안 내용을 바탕으로 미리 작성된 예시 문항이며, OpenAI API 생성 결과는 아닙니다.
               </p>
             )}
-            <Button className="mt-3" onClick={() => onNavigate('practice')} variant="outline">
+            <Button
+              className="mt-3"
+              onClick={() => onNavigate('practice', { questionSetId: selectedSet.id })}
+              variant="outline"
+            >
               이 문제 세트 풀기
               <Icon name="arrow-right" />
             </Button>

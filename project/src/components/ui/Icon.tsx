@@ -13,6 +13,7 @@ export type IconName =
   | 'arrow-right'
   | 'clock'
   | 'check'
+  | 'credit-card'
 
 interface IconProps {
   className?: string
@@ -74,6 +75,12 @@ const iconContent: Record<IconName, ReactNode> = {
     </>
   ),
   check: <path d="m5 12 4 4L19 6" />,
+  'credit-card': (
+    <>
+      <rect x="3" y="5" width="18" height="14" rx="2" />
+      <path d="M3 10h18M7 15h3" />
+    </>
+  ),
 }
 
 export function Icon({ className = '', name }: IconProps) {

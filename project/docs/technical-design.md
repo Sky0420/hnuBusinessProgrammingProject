@@ -1,7 +1,7 @@
 # AI Study Mate 기술 설계 및 구현 현황
 
 > **상태: 현재 구현과 후속 설계를 구분한 기술 현황**
-> 로그인 없는 MVP에서 PDF 학습자료와 문제 세트·문제는 IndexedDB에 저장합니다. PDF.js 텍스트 추출과 문제 생성 API 코드가 구현되어 있으며, 실제 OpenAI 호출은 기본 비활성화 상태이고 실제 키를 이용한 호출 검증은 완료되지 않았습니다. 풀이 이력·숙련도·복습 일정은 미구현입니다.
+> 로그인 없는 MVP에서 PDF 학습자료·문제·풀이 이력·복습 일정은 IndexedDB에 저장합니다. PDF.js 텍스트 추출, 문제 생성 코드, 기본 채점, 오답 조회, 복습 일정 및 통계가 구현되어 있습니다. 실제 OpenAI 호출은 기본 비활성화 상태이고 실제 키를 이용한 호출 검증은 완료되지 않았으며, 수치형 숙련도 모델은 미구현입니다.
 
 ## 1. 현재 구현 상태와 기술 스택
 
@@ -14,7 +14,7 @@
 | Vite | 사용 중. manifest 기준 `^8.4.3`, 현재 설치 `8.4.4` |
 | Tailwind CSS | 사용 중. manifest 기준 `^3.4.19` |
 | PostCSS / Autoprefixer | 프로젝트 개발 의존성으로 설치 |
-| IndexedDB | `ai-study-mate-local` DB의 `study-materials`, `question-sets`, `questions` Object Store 사용 |
+| IndexedDB | `ai-study-mate-local` DB의 `study-materials`, `question-sets`, `questions`, `learning-attempts`, `review-schedules` Object Store 사용 |
 | PDF.js (`pdfjs-dist`) | `^6.5.438` 설치 및 사용 중. PDF를 클라이언트에서 페이지별 처리 |
 | Supabase Auth / Storage / DB | 현재 MVP에서 사용하지 않으며 의존성·연동 코드 없음 |
 | OpenAI API | 서버 함수가 Responses API를 호출하도록 구현. 서버·클라이언트 설정이 기본 비활성화되어 있으며 실제 키 호출은 미검증 |
@@ -37,7 +37,7 @@
 | 5. 요청 검증 및 AI 호출 | 서버 측 API | 본문 크기·필드·유형·문항 수·난이도·텍스트 한도를 검증한 다음 서버 환경 변수의 API 키로 OpenAI를 호출합니다. |
 | 6. 응답 검증 | 서버 측 API | JSON 스키마, 요청 수·유형, 필수 필드, ID·선택지 참조, 근거 페이지·인용문, 중복 여부를 검사합니다. 유효하지 않은 응답은 정상 결과로 반환하지 않습니다. |
 | 7. 로컬 저장 | 프론트엔드 + IndexedDB | 유효한 응답을 받은 뒤 선택 자료가 아직 존재하는지 확인하고 `question-sets`와 `questions`를 한 트랜잭션으로 저장합니다. 저장 완료 전까지 저장 성공으로 표시하지 않습니다. |
-| 8. 결과 확인 | 프론트엔드 + IndexedDB | 저장한 문제 세트와 개별 문제를 목록·상세로 보여줍니다. 문제 풀이 화면 연결은 미구현입니다. |
+| 8. 결과 확인 | 프론트엔드 + IndexedDB | 저장한 문제 세트와 개별 문제를 목록·상세로 보여주며 풀이 화면으로 연결합니다. |
 
 서버 함수는 브라우저 IndexedDB에 직접 접근할 수 없으며 문제를 저장하는 현재 원격 DB도 없습니다. 자료 ID는 요청과 결과의 연결 식별자일 뿐 인증 수단이나 자료 소유권 증명이 아닙니다.
 
@@ -66,8 +66,8 @@
 
 | 항목 | 실제 구현 |
 |---|---|
-| IndexedDB 데이터베이스 | `ai-study-mate-local`, 버전 `2` |
-| Object Store | `study-materials`, `question-sets`, `questions` |
+| IndexedDB 데이터베이스 | `ai-study-mate-local`, 버전 `3` |
+| Object Store | `study-materials`, `question-sets`, `questions`, `learning-attempts`, `review-schedules` |
 | 자료 레코드 | `StudyMaterial` 타입: `id`, `fileName`, `fileSizeBytes`, `pageCount`, `status`, `createdAt`, `originalFile`, `extractedPages`, `errorMessage` |
 | 페이지별 텍스트 | `extractedPages` 배열의 `{ pageNumber, text }` |
 | 처리 상태 | `processing`, `completed`, `failed` |
@@ -84,23 +84,21 @@
 
 문제 세트와 문제는 같은 readwrite 트랜잭션으로 저장합니다. 문제 세트는 원본 자료 ID·파일명·삭제 시각을 보존하며, PDF 자료 삭제 시 문제 세트와 문제는 유지하고 `sourceDeletedAt`을 기록합니다.
 
-### 설계 예정·미구현: 풀이 기록 및 복습 데이터
+### 구현 완료: 풀이 기록 및 복습 일정
 
-향후 풀이 이력·숙련도·복습 일정도 IndexedDB에 저장하는 방향입니다. 아래 데이터 집합은 실제 Object Store로 구현되지 않았습니다.
-
-| 제안 Object Store | Key / 주요 필드 | 인덱스 제안 | 상태 |
+| Object Store | Key / 주요 필드 | 인덱스 | 상태 |
 |---|---|---|---|
-| `learning-attempts` | `id`, `questionId`, 제출 답, `isCorrect`, `elapsedSeconds`, `attemptedAt`, `source` | `questionId` + `attemptedAt`, `isCorrect` | 제안, 미구현 |
-| `question-mastery` | `questionId`, 시도·정답 집계 후보, 숙련도 값, 최근 풀이 시각 | Key 자체로 문제별 1건 | 제안, 수치·상태 타입 미결정 |
-| `review-schedules` | `questionId`, `nextReviewAt`, 갱신 시각 | `nextReviewAt` | 제안, 미구현 |
+| `learning-attempts` | `id`, `questionId`, `questionSetId`, `answer`, `isCorrect`, `elapsedSeconds`, `attemptedAt` | `questionId`, `questionSetId`, `attemptedAt` | 구현 완료 |
+| `review-schedules` | `questionId`, `questionSetId`, `lastAttemptId`, `outcome`, `intervalDays`, `nextReviewAt`, `updatedAt` | `nextReviewAt`, `questionSetId` | 구현 완료, 문제당 최신 일정 1건 |
+| `question-mastery` | 향후 숙련도 점수·집계 후보 | 미정 | 미구현 |
 
 문제 세트와 개별 문제의 관계는 **세트 1개 대 문제 여러 개**, 학습자료와 세트는 **자료 1개 대 세트 여러 개**, 문제와 풀이 기록은 **문제 1개 대 풀이 기록 여러 개**입니다. 숙련도와 다음 복습 일정은 각 문제당 현재 상태 0~1건을 두는 안입니다. 사용자 계정·`userId` 키는 추가하지 않습니다.
 
 오답노트는 초기에는 `learning-attempts`에서 `isCorrect === false`인 풀이를 조회해 파생하는 안을 권고합니다. 오답 전용 저장소를 두면 풀이 결과와 중복 상태가 생길 수 있습니다. 사용자가 별도 메모를 작성하는 기능은 현재 범위가 아니며, 추가 시 별도 저장소를 검토합니다.
 
-문제 생성 결과는 스키마 검증 후 `question-sets`와 `questions`를 같은 IndexedDB readwrite 트랜잭션으로 저장해 세트만 남거나 문제만 저장되는 상태를 방지합니다. 풀이 제출 시에는 이력 추가, 숙련도 갱신, 복습 일정 갱신을 하나의 트랜잭션으로 묶는 것을 권고합니다. 실제 저장소 추가 시 DB 버전을 올리고 기존 `study-materials` 데이터를 삭제하거나 초기화하지 않는 마이그레이션이 필요합니다.
+문제 생성 결과는 스키마 검증 후 `question-sets`와 `questions`를 같은 IndexedDB readwrite 트랜잭션으로 저장해 세트만 남거나 문제만 저장되는 상태를 방지합니다. 풀이 제출 시 `learning-attempts`에 시도별 이력을 추가하고 `review-schedules`의 해당 문제 일정을 같은 트랜잭션으로 갱신합니다. 버전 2에서 3으로 올릴 때 새 Object Store만 추가하며 기존 PDF 자료·문제 레코드는 유지합니다.
 
-현재 학습자료 삭제 시 연결된 문제 세트·문제는 보존하고 세트의 `sourceDeletedAt`을 기록합니다. 향후 풀이 이력의 보존 범위는 미결정입니다. Object Store 간 참조 무결성은 IndexedDB가 자동 보장하지 않으므로 후속 저장소 구현 시 앱 코드에서 원자적으로 처리해야 합니다.
+현재 학습자료 삭제 시 연결된 문제 세트·문제는 보존하고 세트의 `sourceDeletedAt`을 기록합니다. 연관 풀이 이력·복습 일정도 자동 삭제하지 않으며 로컬 기록으로 보존합니다. Object Store 간 참조 무결성은 IndexedDB가 자동 보장하지 않으므로 저장 트랜잭션과 화면에서 누락 참조를 안전하게 처리합니다.
 
 ## 4. PDF 텍스트·긴 문서 처리 전략
 
@@ -127,11 +125,11 @@
 7. 각 문제에는 원문에서 가져온 짧은 인용문과 페이지 번호를 둡니다. 서버는 페이지 번호가 요청에 포함된 원문에 존재하는지, 인용문이 해당 페이지 텍스트에 실제 포함되는지 정규화 후 검사합니다. 이 검사는 근거 위치의 일치는 확인하지만 문제·정답의 의미상 정확성을 완전히 증명하지 못합니다. 결과 화면에 출처를 보여주고 사용자가 확인할 수 있게 합니다.
 8. 정규화된 문제 문장으로 완전 중복을 검사합니다. 의미상 유사한 문제 기준과 중복 판정 임계값은 미결정입니다. 중복/근거 오류 결과는 저장하지 않고, 제한된 재생성 여부와 횟수는 비용 정책 결정 후 확정합니다.
 
-### 향후 복습 흐름 — 미구현
+### 현재 복습 일정 정책
 
-향후 답안 제출 시 정답 여부와 풀이 시간을 이력으로 저장하고, 이를 이용해 숙련도와 다음 복습 시점을 조정하는 것이 목표입니다. 문제, 풀이 이력, 숙련도, 복습 일정의 저장 방식은 설계되지 않았습니다.
+답안 제출 시 `elapsedSeconds`와 정답 여부를 기록하고, 해당 문제의 최신 복습 일정을 갱신합니다. 사용자 확정 정책은 빠른 풀이 기준 30초 미만, 오답 후 1일, 30초 이상 걸린 정답 후 2일, 30초 미만의 정답 후 4일입니다. 복습 화면은 기한이 도래한 항목과 다가오는 일정을 구분해 표시하며, 문제를 다시 풀면 새 풀이 이력과 일정으로 갱신합니다.
 
-**계산식, 기준 시간, 점수 구간, 숙련도 구간, 복습 간격은 미결정입니다.** 임의의 값을 확정하거나 현재 구현된 알고리즘으로 표현하지 않습니다. SM-2는 참고 후보일 뿐 채택되지 않았습니다.
+이 간단한 일정 규칙은 수치형 숙련도 점수를 계산하지 않으며, 반복 정답에 따른 간격 증가, 유형·난이도별 시간 기준, 화면 이탈 시 타이머 일시정지는 아직 구현되지 않았습니다. SM-2는 채택하지 않았습니다.
 
 ## 5. AI 문제 생성 API 계약
 

@@ -1,8 +1,10 @@
 export const LOCAL_DATABASE_NAME = 'ai-study-mate-local'
-export const LOCAL_DATABASE_VERSION = 2
+export const LOCAL_DATABASE_VERSION = 3
 export const STUDY_MATERIALS_STORE = 'study-materials'
 export const QUESTION_SETS_STORE = 'question-sets'
 export const QUESTIONS_STORE = 'questions'
+export const LEARNING_ATTEMPTS_STORE = 'learning-attempts'
+export const REVIEW_SCHEDULES_STORE = 'review-schedules'
 
 let databasePromise: Promise<IDBDatabase> | null = null
 
@@ -38,6 +40,17 @@ export function openLocalDatabase(): Promise<IDBDatabase> {
           const questions = database.createObjectStore(QUESTIONS_STORE, { keyPath: 'id' })
           questions.createIndex('setId', 'setId', { unique: false })
           questions.createIndex('setId_position', ['setId', 'position'], { unique: true })
+        }
+        if (!database.objectStoreNames.contains(LEARNING_ATTEMPTS_STORE)) {
+          const attempts = database.createObjectStore(LEARNING_ATTEMPTS_STORE, { keyPath: 'id' })
+          attempts.createIndex('questionId', 'questionId', { unique: false })
+          attempts.createIndex('questionSetId', 'questionSetId', { unique: false })
+          attempts.createIndex('attemptedAt', 'attemptedAt', { unique: false })
+        }
+        if (!database.objectStoreNames.contains(REVIEW_SCHEDULES_STORE)) {
+          const schedules = database.createObjectStore(REVIEW_SCHEDULES_STORE, { keyPath: 'questionId' })
+          schedules.createIndex('nextReviewAt', 'nextReviewAt', { unique: false })
+          schedules.createIndex('questionSetId', 'questionSetId', { unique: false })
         }
       }
 

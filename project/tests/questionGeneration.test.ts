@@ -4,6 +4,7 @@ import { generateQuestions, type GenerationEnvironment } from '../server/questio
 import { validateGenerationResponse } from '../src/lib/questionValidation.ts'
 import { resolveQuestionGenerationMode } from '../src/lib/questionGenerationMode.ts'
 import { isAnswerCorrect } from '../src/lib/answerGrading.ts'
+import { createReviewSchedule } from '../src/lib/reviewSchedule.ts'
 import type {
   QuestionGenerationRequest,
   QuestionType,
@@ -147,6 +148,31 @@ test('문제 유형별로 제출 답안을 채점하고 단답형 허용 답변�
   assert.equal(isAnswerCorrect(trueFalse, false), false)
   assert.equal(isAnswerCorrect(shortAnswer, ' 컴포넌트 '), true)
   assert.equal(isAnswerCorrect(shortAnswer, '잘못된 답'), false)
+})
+
+test('풀이 정오답과 30초 기준에 따라 복습 일정을 정한다', () => {
+  const attempt = {
+    id: 'attempt-1',
+    questionId: 'question-1',
+    questionSetId: 'set-1',
+    answer: 'choice-1',
+    isCorrect: true,
+    elapsedSeconds: 29,
+    attemptedAt: '2026-12-16T00:00:00.000Z',
+  }
+
+  const fastCorrect = createReviewSchedule(attempt)
+  assert.equal(fastCorrect.outcome, 'correct-fast')
+  assert.equal(fastCorrect.intervalDays, 4)
+  assert.equal(fastCorrect.nextReviewAt, '2026-12-20T00:00:00.000Z')
+
+  const slowCorrect = createReviewSchedule({ ...attempt, elapsedSeconds: 30 })
+  assert.equal(slowCorrect.outcome, 'correct-slow')
+  assert.equal(slowCorrect.intervalDays, 2)
+
+  const incorrect = createReviewSchedule({ ...attempt, isCorrect: false })
+  assert.equal(incorrect.outcome, 'incorrect')
+  assert.equal(incorrect.intervalDays, 1)
 })
 
 test('5개, 10개, 20개 요청은 각각 같은 개수의 문제만 성공으로 반환한다', async () => {

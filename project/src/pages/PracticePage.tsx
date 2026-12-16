@@ -1,12 +1,20 @@
-import { useEffect, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { Button } from '../components/ui/Button'
 import { Card } from '../components/ui/Card'
 import { Icon } from '../components/ui/Icon'
 import { PageHeader } from '../components/ui/PageHeader'
 import { isAnswerCorrect, type SubmittedAnswer } from '../lib/answerGrading'
+import { saveLearningRecord } from '../lib/learningStore'
 import { getQuestionSets, getQuestionsForSet } from '../lib/questionStore'
+import { createReviewSchedule } from '../lib/reviewSchedule'
+import type { LearningAttempt, ReviewSchedule } from '../types/learning.js'
 import type { GeneratedQuestion, QuestionSet } from '../types/question.js'
 import type { PageActions } from '../types/navigation'
+
+interface PracticePageProps extends PageActions {
+  initialQuestionIds?: string[]
+  initialSetId?: string
+}
 
 interface AnswerResult {
   answer: SubmittedAnswer
@@ -23,9 +31,14 @@ function answerLabel(question: GeneratedQuestion): string {
   return question.correctAnswer
 }
 
-export function PracticePage({ onNavigate }: PageActions) {
+export function PracticePage({
+  initialQuestionIds,
+  initialSetId,
+  onNavigate,
+}: PracticePageProps) {
   const [questionSets, setQuestionSets] = useState<QuestionSet[]>([])
   const [selectedSetId, setSelectedSetId] = useState('')
+  const [activeQuestionIds, setActiveQuestionIds] = useState(initialQuestionIds)
   const [loadedQuestionSet, setLoadedQuestionSet] = useState<{
     setId: string
     questions: GeneratedQuestion[]
@@ -38,15 +51,27 @@ export function PracticePage({ onNavigate }: PageActions) {
   const [isLoadingSets, setIsLoadingSets] = useState(true)
   const [loadError, setLoadError] = useState<string | null>(null)
   const [questionLoadError, setQuestionLoadError] = useState<string | null>(null)
+  const [isSavingAttempt, setIsSavingAttempt] = useState(false)
+  const [pendingRecord, setPendingRecord] = useState<{
+    attempt: LearningAttempt
+    schedule: ReviewSchedule
+  } | null>(null)
+  const [attemptSaveError, setAttemptSaveError] = useState<string | null>(null)
+  const questionStartedAt = useRef<number | null>(null)
+  const saveLock = useRef(false)
 
   const selectedSet = questionSets.find((set) => set.id === selectedSetId)
-  const questions = loadedQuestionSet?.setId === selectedSetId
+  const storedQuestions = loadedQuestionSet?.setId === selectedSetId
     ? loadedQuestionSet.questions
     : []
+  const questions = activeQuestionIds?.length
+    ? storedQuestions.filter((question) => activeQuestionIds.includes(question.id))
+    : storedQuestions
   const isLoadingQuestions = Boolean(
     selectedSetId && loadedQuestionSet?.setId !== selectedSetId && !questionLoadError,
   )
   const currentQuestion = questions[currentIndex]
+  const currentQuestionId = currentQuestion?.id
 
   useEffect(() => {
     let isMounted = true
@@ -56,7 +81,12 @@ export function PracticePage({ onNavigate }: PageActions) {
         const sets = await getQuestionSets()
         if (isMounted) {
           setQuestionSets(sets)
-          setSelectedSetId((current) => current || sets[0]?.id || '')
+          setSelectedSetId((current) =>
+            current ||
+            (initialSetId && sets.some((set) => set.id === initialSetId) ? initialSetId : '') ||
+            sets[0]?.id ||
+            '',
+          )
         }
       } catch (error) {
         if (isMounted) {
@@ -73,7 +103,11 @@ export function PracticePage({ onNavigate }: PageActions) {
     return () => {
       isMounted = false
     }
-  }, [])
+  }, [initialSetId])
+
+  useEffect(() => {
+    questionStartedAt.current = currentQuestionId ? Date.now() : null
+  }, [currentQuestionId])
 
   useEffect(() => {
     if (!selectedSetId) {
@@ -98,16 +132,59 @@ export function PracticePage({ onNavigate }: PageActions) {
     }
   }, [selectedSetId])
 
-  function submitAnswer(answer: SubmittedAnswer): void {
-    if (!currentQuestion || answerResult) {
+  async function persistLearningRecord(
+    record: { attempt: LearningAttempt; schedule: ReviewSchedule } | null,
+  ): Promise<void> {
+    if (!record || saveLock.current) {
       return
     }
 
-    const correct = isAnswerCorrect(currentQuestion, answer)
-    setAnswerResult({ answer, correct })
-    if (correct) {
+    saveLock.current = true
+    setIsSavingAttempt(true)
+    setAttemptSaveError(null)
+    try {
+      await saveLearningRecord(record.attempt, record.schedule)
+      setPendingRecord((current) =>
+        current?.attempt.id === record.attempt.id ? null : current,
+      )
+    } catch (error) {
+      setAttemptSaveError(
+        error instanceof Error ? error.message : '풀이 기록과 복습 일정을 저장하지 못했습니다.',
+      )
+    } finally {
+      saveLock.current = false
+      setIsSavingAttempt(false)
+    }
+  }
+
+  async function submitAnswer(answer: SubmittedAnswer): Promise<void> {
+    if (!currentQuestion || answerResult || saveLock.current) {
+      return
+    }
+
+    const attemptedAt = new Date().toISOString()
+    const elapsedSeconds = Math.max(
+      0,
+      Math.round((Date.now() - (questionStartedAt.current ?? Date.now())) / 1000),
+    )
+    const attempt: LearningAttempt = {
+      id: crypto.randomUUID(),
+      questionId: currentQuestion.id,
+      questionSetId: currentQuestion.setId,
+      answer,
+      isCorrect: isAnswerCorrect(currentQuestion, answer),
+      elapsedSeconds,
+      attemptedAt,
+    }
+    const schedule = createReviewSchedule(attempt)
+
+    setAnswerResult({ answer, correct: attempt.isCorrect })
+    if (attempt.isCorrect) {
       setScore((current) => current + 1)
     }
+    const record = { attempt, schedule }
+    setPendingRecord(record)
+    await persistLearningRecord(record)
   }
 
   function goToNextQuestion(): void {
@@ -134,6 +211,7 @@ export function PracticePage({ onNavigate }: PageActions) {
 
   function changeQuestionSet(setId: string): void {
     setSelectedSetId(setId)
+    setActiveQuestionIds(undefined)
     setCurrentIndex(0)
     setAnswerResult(null)
     setShortAnswer('')
@@ -196,6 +274,7 @@ export function PracticePage({ onNavigate }: PageActions) {
                 className="min-h-11 w-full rounded-xl border border-line bg-white px-3.5 py-2.5 text-sm text-ink focus:border-brand-500 focus:outline-none focus:ring-4 focus:ring-brand-100"
                 id="practice-question-set"
                 onChange={(event) => changeQuestionSet(event.target.value)}
+                disabled={Boolean(pendingRecord) || isSavingAttempt}
                 value={selectedSetId}
               >
                 {questionSets.map((set) => (
@@ -231,8 +310,8 @@ export function PracticePage({ onNavigate }: PageActions) {
               </p>
               <div className="mt-6 flex flex-col justify-center gap-3 sm:flex-row">
                 <Button onClick={restartPractice}>다시 풀기</Button>
-                <Button onClick={() => onNavigate('generation')} variant="outline">
-                  문제 세트 보기
+                <Button onClick={() => onNavigate(activeQuestionIds?.length ? 'review' : 'generation')} variant="outline">
+                  {activeQuestionIds?.length ? '복습 목록으로' : '문제 세트 보기'}
                 </Button>
               </div>
             </Card>
@@ -338,9 +417,31 @@ export function PracticePage({ onNavigate }: PageActions) {
                 </div>
               )}
 
+              {isSavingAttempt && (
+                <p className="mt-3 text-sm text-ink-muted" role="status">
+                  풀이 기록과 복습 일정을 저장하고 있습니다...
+                </p>
+              )}
+              {attemptSaveError && pendingRecord && (
+                <div className="mt-3 rounded-xl border border-red-200 bg-red-50 p-3 text-sm text-red-700" role="alert">
+                  <p>{attemptSaveError}</p>
+                  <Button
+                    className="mt-3"
+                    disabled={isSavingAttempt}
+                    onClick={() => void persistLearningRecord(pendingRecord)}
+                    size="sm"
+                  >
+                    저장 다시 시도
+                  </Button>
+                </div>
+              )}
+
               {answerResult && (
                 <div className="mt-5 flex justify-end">
-                  <Button onClick={goToNextQuestion}>
+                  <Button
+                    disabled={isSavingAttempt || Boolean(pendingRecord)}
+                    onClick={goToNextQuestion}
+                  >
                     {currentIndex === questions.length - 1 ? '결과 보기' : '다음 문제'}
                     <Icon name="arrow-right" />
                   </Button>

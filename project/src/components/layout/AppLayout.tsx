@@ -32,6 +32,10 @@ const navigationGroups: { label: string; items: NavigationItem[] }[] = [
     label: '학습 리포트',
     items: [{ id: 'statistics', label: '학습 통계', icon: 'chart' }],
   },
+  {
+    label: '서비스 정보',
+    items: [{ id: 'plans', label: '요금제 정보', icon: 'credit-card' }],
+  },
 ]
 
 export function AppLayout({ activePage, children, onNavigate }: AppLayoutProps) {
@@ -131,7 +135,7 @@ export function AppLayout({ activePage, children, onNavigate }: AppLayoutProps) 
             로그인 없는 로컬 모드
           </div>
           <p className="mt-2 text-xs leading-5 text-ink-muted">
-            PDF와 문제는 이 브라우저에 저장됩니다. 답안 채점은 가능하지만 풀이 기록은 저장되지 않습니다.
+            PDF와 학습 기록은 이 브라우저에 저장됩니다. 사이트 데이터를 삭제하면 저장한 내용이 사라질 수 있습니다.
           </p>
         </div>
       </aside>
@@ -170,7 +174,7 @@ export function AppLayout({ activePage, children, onNavigate }: AppLayoutProps) 
         <footer className="border-t border-line bg-white">
           <div className="page-container flex flex-col gap-1 py-5 text-xs text-ink-subtle sm:flex-row sm:items-center sm:justify-between">
             <span className="font-semibold text-ink-muted">AI Study Mate</span>
-            <span>PDF와 문제는 이 브라우저에 저장됩니다. 답안 채점은 가능하지만 풀이 기록은 저장되지 않습니다.</span>
+            <span>PDF와 학습 기록은 이 브라우저에 저장됩니다. 사이트 데이터를 삭제하면 저장한 내용이 사라질 수 있습니다.</span>
           </div>
         </footer>
       </div>

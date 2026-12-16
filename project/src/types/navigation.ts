@@ -6,8 +6,14 @@ export type PageId =
   | 'mistakes'
   | 'review'
   | 'statistics'
+  | 'plans'
+
+export interface NavigationOptions {
+  questionSetId?: string
+  questionIds?: string[]
+}
 
 export interface PageActions {
-  onNavigate: (page: PageId) => void
+  onNavigate: (page: PageId, options?: NavigationOptions) => void
   onNotice: (message: string) => void
 }

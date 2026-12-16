@@ -4,6 +4,7 @@ import { Card } from '../components/ui/Card'
 import { Icon } from '../components/ui/Icon'
 import { MetricCard } from '../components/ui/MetricCard'
 import { PageHeader } from '../components/ui/PageHeader'
+import { getLearningAttempts, getReviewSchedules } from '../lib/learningStore'
 import { getQuestionSets } from '../lib/questionStore'
 import type { PageActions } from '../types/navigation'
 import type { StudyMaterial } from '../types/studyMaterial'
@@ -13,30 +14,57 @@ interface DashboardPageProps extends PageActions {
   materialsLoading: boolean
 }
 
+interface DashboardSummary {
+  questionSetCount: number
+  dueReviewCount: number
+  upcomingReviewCount: number
+  attemptCount: number
+  accuracy: number
+}
+
 export function DashboardPage({
   onNavigate,
   materials,
   materialsLoading,
 }: DashboardPageProps) {
-  const [questionSetCount, setQuestionSetCount] = useState<number | null>(null)
-  const [questionSetError, setQuestionSetError] = useState<string | null>(null)
+  const [summary, setSummary] = useState<DashboardSummary | null>(null)
+  const [summaryError, setSummaryError] = useState<string | null>(null)
 
   useEffect(() => {
     let isMounted = true
 
-    getQuestionSets()
-      .then((sets) => {
+    async function loadDashboardSummary() {
+      try {
+        const [sets, schedules, attempts] = await Promise.all([
+          getQuestionSets(),
+          getReviewSchedules(),
+          getLearningAttempts(),
+        ])
+        const now = Date.now()
+        const dueReviewCount = schedules.filter(
+          (schedule) => Date.parse(schedule.nextReviewAt) <= now,
+        ).length
+        const correctCount = attempts.filter((attempt) => attempt.isCorrect).length
+
         if (isMounted) {
-          setQuestionSetCount(sets.length)
+          setSummary({
+            questionSetCount: sets.length,
+            dueReviewCount,
+            upcomingReviewCount: schedules.length - dueReviewCount,
+            attemptCount: attempts.length,
+            accuracy: attempts.length === 0 ? 0 : Math.round((correctCount / attempts.length) * 100),
+          })
         }
-      })
-      .catch((error: unknown) => {
+      } catch (error) {
         if (isMounted) {
-          setQuestionSetError(
-            error instanceof Error ? error.message : '문제 세트 수를 불러오지 못했습니다.',
+          setSummaryError(
+            error instanceof Error ? error.message : '학습 요약을 불러오지 못했습니다.',
           )
         }
-      })
+      }
+    }
+
+    void loadDashboardSummary()
 
     return () => {
       isMounted = false
@@ -44,6 +72,7 @@ export function DashboardPage({
   }, [])
 
   const completedMaterialCount = materials.filter((material) => material.status === 'completed').length
+  const summaryLoading = summary === null && summaryError === null
 
   return (
     <div className="space-y-6">
@@ -71,7 +100,7 @@ export function DashboardPage({
             </p>
           </div>
           <Button
-            className="w-full border-white/30 bg-white text-slate-950 hover:bg-white/90 hover:text-slate-950 sm:w-auto"
+            className="w-full border-white/30 bg-white text-black hover:bg-white/90 hover:text-slate-950 sm:w-auto"
             onClick={() => onNavigate('review')}
           >
             복습 화면 보기
@@ -80,7 +109,7 @@ export function DashboardPage({
         </div>
       </Card>
 
-      <section aria-label="학습 요약" className="grid gap-4 sm:grid-cols-2 xl:grid-cols-3">
+      <section aria-label="학습 요약" className="grid gap-4 sm:grid-cols-2 xl:grid-cols-5">
         <MetricCard
           helper="IndexedDB에 저장된 자료"
           icon="book"
@@ -99,12 +128,32 @@ export function DashboardPage({
           icon="sparkles"
           label="문제 세트"
           tone="purple"
-          value={questionSetError ? '확인 불가' : questionSetCount === null ? '불러오는 중' : `${questionSetCount}개`}
+          value={summaryError ? '확인 불가' : summaryLoading ? '불러오는 중' : `${summary?.questionSetCount ?? 0}개`}
+        />
+        <MetricCard
+          helper="저장된 풀이 기록"
+          icon="pencil"
+          label="총 풀이 수"
+          tone="amber"
+          value={summaryError ? '확인 불가' : summaryLoading ? '불러오는 중' : `${summary?.attemptCount ?? 0}회`}
+        />
+        <MetricCard
+          helper={summary?.attemptCount ? '전체 풀이 기록 기준' : '문제를 풀면 집계됩니다'}
+          icon="chart"
+          label="정답률"
+          tone="green"
+          value={summaryError
+            ? '확인 불가'
+            : summaryLoading
+              ? '불러오는 중'
+              : summary?.attemptCount
+                ? `${summary.accuracy}%`
+                : '기록 없음'}
         />
       </section>
 
-      {questionSetError && (
-        <p className="text-sm text-rose-700" role="alert">{questionSetError}</p>
+      {summaryError && (
+        <p className="text-sm text-rose-700" role="alert">{summaryError}</p>
       )}
 
       <section className="grid gap-5 lg:grid-cols-[1.4fr_1fr]">
@@ -147,17 +196,41 @@ export function DashboardPage({
           <div className="flex items-start justify-between gap-3">
             <div>
               <h2 className="text-base font-bold">오늘 복습</h2>
-              <p className="mt-1 text-xs text-ink-muted">복습 일정은 아직 제공되지 않습니다.</p>
+              <p className="mt-1 text-xs text-ink-muted">저장된 복습 일정 기준</p>
             </div>
             <span className="grid h-10 w-10 place-items-center rounded-xl bg-violet-50 text-violet-600">
               <Icon name="rotate" />
             </span>
           </div>
           <div className="mt-5 rounded-2xl border border-dashed border-line p-4">
-            <p className="text-sm font-semibold text-ink">복습할 항목이 없습니다.</p>
-            <p className="mt-1 text-xs leading-5 text-ink-muted">
-              문제 풀이 기록과 복습 일정 기능이 연결되면 이곳에 표시됩니다.
-            </p>
+            {summaryError ? (
+              <p className="text-sm text-rose-700">복습 일정을 불러오지 못했습니다.</p>
+            ) : summaryLoading ? (
+              <p className="text-sm text-ink-muted" role="status">복습 일정을 불러오는 중입니다…</p>
+            ) : summary?.dueReviewCount ? (
+              <>
+                <p className="text-sm font-semibold text-ink">복습할 문제 {summary.dueReviewCount}개</p>
+                <p className="mt-1 text-xs leading-5 text-ink-muted">
+                  {summary.upcomingReviewCount > 0
+                    ? `다가오는 복습 ${summary.upcomingReviewCount}개도 확인할 수 있습니다.`
+                    : '기한이 된 문제를 다시 풀어보세요.'}
+                </p>
+              </>
+            ) : summary?.upcomingReviewCount ? (
+              <>
+                <p className="text-sm font-semibold text-ink">현재 복습할 문제는 없습니다.</p>
+                <p className="mt-1 text-xs leading-5 text-ink-muted">
+                  다가오는 복습 {summary.upcomingReviewCount}개가 예정되어 있습니다.
+                </p>
+              </>
+            ) : (
+              <>
+                <p className="text-sm font-semibold text-ink">복습할 항목이 없습니다.</p>
+                <p className="mt-1 text-xs leading-5 text-ink-muted">
+                  문제를 풀면 정답 여부와 풀이 시간에 따라 복습 일정이 생성됩니다.
+                </p>
+              </>
+            )}
           </div>
           <Button className="mt-4 w-full" onClick={() => onNavigate('review')} variant="secondary">
             복습 목록 열기
